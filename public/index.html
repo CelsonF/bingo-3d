@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Bingo da Quermesse</title>
-<meta name="claude:search" content="Bingo online em 3D com clima de quermesse brasileira: gaiola de latão girando 75 bolas, cartelas 5x5 marcadas com feijões e fundo de chita vermelha. Quem está conectado entra no mesmo salão e joga junto; também dá para abrir sala com código ou treinar contra vizinhos de mesa. Jogo multijogador de bingo de 75 bolas, valendo quina e cartela cheia.">
+<meta name="claude:search" content="Bingo online em 3D com clima de quermesse brasileira: gaiola de latão girando 75 bolas, cartelas 5x5 marcadas com feijões e fundo de chita vermelha. Cada pessoa entra com nome e apelido, escolhe sua cartela numerada na banca e aperta Pronto; quando todos estão prontos o sorteio começa. Tem salão aberto, sala com código e treino contra o computador. Jogo multijogador de 75 bolas, valendo quina e cartela cheia.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -22,14 +22,10 @@
 <main id="menu" class="papel">
   <h1>Bingo da Quermesse</h1>
   <p>Setenta e cinco bolas, uma gaiola e um punhado de feijão. Vale a quina, depois a cartela cheia.</p>
-  <label for="nome">Seu nome</label>
-  <input id="nome" maxlength="14" autocomplete="nickname" placeholder="Como vão te chamar">
-  <fieldset id="cartelas"><legend>Quantas cartelas</legend>
-    <label><input type="radio" name="c" id="c1" value="1"><span>1</span></label>
-    <label><input type="radio" name="c" id="c2" value="2" checked><span>2</span></label>
-    <label><input type="radio" name="c" id="c3" value="3"><span>3</span></label>
-    <label><input type="radio" name="c" id="c4" value="4"><span>4</span></label>
-  </fieldset>
+  <div class="dois">
+    <label for="nome">Nome<input id="nome" maxlength="24" autocomplete="name" placeholder="Seu nome"></label>
+    <label for="apelido0">Apelido<input id="apelido0" maxlength="14" autocomplete="nickname" placeholder="Como te chamam"></label>
+  </div>
   <button id="salao" class="forte" disabled>Entrar no salão</button>
   <small id="rede" role="status">Montando a barraca…</small>
   <button id="treino" class="claro" disabled>Treinar contra a mesa</button>
@@ -44,28 +40,26 @@
   <h2 id="salaNome">Salão aberto</h2>
   <p id="convite"></p>
   <button id="copiar" class="claro">Copiar convite</button>
+  <h3>Escolha sua cartela</h3>
+  <p id="minhas" role="status"></p>
+  <div id="banca"></div>
+  <div id="paginas"><button id="antes" class="claro" aria-label="Cartelas anteriores">Anteriores</button><span id="faixaN"></span><button id="depois" class="claro" aria-label="Próximas cartelas">Próximas</button></div>
   <h3 id="gente">Na mesa</h3>
   <ul id="lista"></ul>
-  <div class="par">
-    <label for="minhas">Suas cartelas</label>
-    <select id="minhas"><option>1</option><option>2</option><option>3</option><option>4</option></select>
-  </div>
   <div id="regras" class="par">
     <label for="vizinhos">Vizinhos do computador</label>
     <select id="vizinhos"><option value="0">Nenhum</option><option value="3">3</option><option value="5">5</option><option value="9">9</option></select>
     <label for="ritmo">Ritmo do sorteio</label>
     <select id="ritmo"><option value="calma">Calmo</option><option value="normal">Normal</option><option value="rapida">Rápido</option></select>
   </div>
-  <button id="comecar" class="forte">Começar a rodada</button>
-  <small id="espera"></small>
+  <div id="pe"><small id="espera" role="status"></small><button id="pronto" class="forte" disabled>Estou pronto</button></div>
 </main>
 
 <section id="fim" class="papel" aria-live="polite">
   <h2 id="fimTitulo"></h2>
   <p id="fimTexto"></p>
   <div id="resultado"><div id="fimCartela" aria-hidden="true"></div><ol id="placar"></ol></div>
-  <button id="denovo" class="forte">Nova rodada</button>
-  <button id="mudar" class="claro">Mudar cartelas e regras</button>
+  <button id="denovo" class="forte">Jogar de novo</button>
   <small id="fimEspera"></small>
 </section>
 
