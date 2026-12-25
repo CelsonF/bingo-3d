@@ -1,0 +1,173 @@
+/* Servidor do Bingo da Quermesse: entrega a página e sorteia as bolas das salas online. */
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const { randomUUID } = require('node:crypto');
+const { WebSocketServer } = require('ws');
+const { Game, newCode } = require('./public/engine.js');
+
+const PORT = Number(process.env.PORT) || 3000;
+const MAX_ROOMS = 500;
+const MAX_PLAYERS = 200;
+const MAX_SOCKETS = 1000;
+const MAX_PER_IP = 60; // uma escola ou empresa inteira pode sair pelo mesmo IP
+const MAX_ROOMS_PER_IP = 10;
+const HALL = 'SALAO'; // a partida aberta, onde cai todo mundo que está na rede
+const FILES = {
+  '/': ['index.html', 'text/html'],
+  '/style.css': ['style.css', 'text/css'],
+  '/engine.js': ['engine.js', 'text/javascript'],
+  '/scene.js': ['scene.js', 'text/javascript'],
+  '/app.js': ['app.js', 'text/javascript'],
+  '/vendor/three.min.js': ['vendor/three.min.js', 'text/javascript'],
+  '/vendor/lilita.woff2': ['vendor/lilita.woff2', 'font/woff2'],
+  '/vendor/nunito.woff2': ['vendor/nunito.woff2', 'font/woff2'],
+};
+
+/* Endereços desta máquina na rede local, para os outros aparelhos abrirem. */
+const lan = () => Object.values(os.networkInterfaces()).flat()
+  .filter(i => i.family === 'IPv4' && !i.internal)
+  .map(i => `http://${i.address}:${PORT}`);
+
+const PRIVATE = /^(::1$|::ffff:|f[cd]|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+/* Atrás de um túnel ou hospedagem, o IP de verdade vem no cabeçalho. */
+function ipOf(req) {
+  const direct = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  if (!PRIVATE.test(direct)) return direct;
+  return String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || direct).split(',')[0].trim().slice(0, 45);
+}
+
+const HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'content-security-policy': "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+};
+const cache = {};
+for (const [url, [name, type]] of Object.entries(FILES)) {
+  const body = fs.readFileSync(path.join(__dirname, 'public', name));
+  cache[url] = { body, gz: type.startsWith('text') ? zlib.gzipSync(body) : null, type: type + (type.startsWith('text') ? '; charset=utf-8' : '') };
+}
+
+const server = http.createServer((req, res) => {
+  const url = req.url.split('?')[0];
+  if (url === '/ping') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+    bingo: 1, url: process.env.PUBLIC_URL || null,
+    // o endereço interno só interessa a quem já está na rede local
+    lan: /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(req.headers.host || '') ? lan() : [],
+  }));
+  const file = Object.hasOwn(cache, url) && cache[url];
+  if (!file) return res.writeHead(404, HEADERS).end();
+  const gz = file.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  res.writeHead(200, {
+    ...HEADERS, 'content-type': file.type, vary: 'accept-encoding', ...(gz && { 'content-encoding': 'gzip' }),
+    'cache-control': url.startsWith('/vendor/') ? 'public, max-age=604800' : 'no-cache',
+  }).end(req.method === 'HEAD' ? undefined : gz ? file.gz : file.body);
+});
+
+/* código -> { game, seats: Map(chave secreta -> { id, ws }), idle } */
+const rooms = new Map();
+
+function openRoom(code) {
+  while (!code || rooms.has(code)) code = newCode();
+  const room = { seats: new Map(), idle: null };
+  room.game = new Game({
+    code,
+    max: MAX_PLAYERS,
+    open: code === HALL,
+    onChange() { // junta mudanças seguidas em um envio só
+      if (room.flush) return;
+      room.flush = setTimeout(() => {
+        room.flush = null;
+        const msg = JSON.stringify({ t: 'state', s: room.game.state() });
+        for (const { ws } of room.seats.values()) if (ws && ws.readyState === 1 && ws.bufferedAmount < 1e6) ws.send(msg);
+      }, 40);
+    },
+  });
+  rooms.set(code, room);
+  return room;
+}
+
+const perIp = new Map();
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048 });
+wss.on('connection', (ws, req) => {
+  const ip = ipOf(req);
+  ws.on('error', () => {});
+  if (wss.clients.size > MAX_SOCKETS || (perIp.get(ip) || 0) >= MAX_PER_IP) {
+    ws.send(JSON.stringify({ t: 'error', text: 'Muita gente chegando ao mesmo tempo. Tente daqui a pouco.' }));
+    return ws.close();
+  }
+  perIp.set(ip, (perIp.get(ip) || 0) + 1);
+  const hello = setTimeout(() => ws.close(), 10000); // quem conecta e não entra em sala nenhuma
+  let room, seat, key;
+  let budget = 20;
+  const refill = setInterval(() => { budget = 20; }, 2000);
+  ws.alive = true;
+  ws.on('pong', () => { ws.alive = true; });
+  const fail = text => { room = null; ws.send(JSON.stringify({ t: 'error', text })); ws.close(); };
+
+  ws.on('message', raw => {
+    if (--budget < 0) return;
+    let m;
+    try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+
+    if (!room) {
+      if (m.t === 'create') {
+        if ([...rooms.values()].filter(r => r.ip === ip).length >= MAX_ROOMS_PER_IP) return fail('Você já abriu salas demais. Use uma delas ou espere um minuto.');
+        if (rooms.size >= MAX_ROOMS) return fail('O salão está lotado. Tente daqui a pouco.');
+        room = openRoom();
+        room.ip = ip;
+      } else if (m.t === 'join') {
+        const code = String(m.code).toUpperCase();
+        room = rooms.get(code) || (code === HALL ? openRoom(HALL) : null);
+        if (!room) return fail('Não achei essa sala. Confira o código.');
+      } else return;
+      clearTimeout(hello);
+      clearTimeout(room.idle);
+      key = String(m.key || '');
+      seat = room.seats.get(key);
+      if (seat) { const old = seat.ws; seat.ws = ws; if (old && old !== ws) old.close(); }
+      else {
+        key = randomUUID();
+        seat = { id: randomUUID().slice(0, 8), ws };
+        room.seats.set(key, seat);
+      }
+      ws.send(JSON.stringify({ t: 'you', id: seat.id, key, code: room.game.code }));
+      if (!room.game.join(seat.id, m.name, m.cards)) {
+        room.seats.delete(key);
+        return fail('Essa sala já está cheia.');
+      }
+      return;
+    }
+    if (m.t === 'act') room.game.act(seat.id, m.a);
+  });
+
+  ws.on('close', () => {
+    clearInterval(refill);
+    clearTimeout(hello);
+    if (perIp.get(ip) > 1) perIp.set(ip, perIp.get(ip) - 1); else perIp.delete(ip);
+    if (!room || seat.ws !== ws) return;
+    const mine = room;
+    seat.ws = null;
+    mine.game.leave(seat.id);
+    if (![...mine.seats.values()].some(s => s.ws)) {
+      mine.idle = setTimeout(() => { mine.game.stop(); rooms.delete(mine.game.code); }, 60000);
+    }
+  });
+});
+
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.alive) { ws.terminate(); continue; }
+    ws.alive = false;
+    ws.ping();
+  }
+}, 20000).unref();
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('Bingo da Quermesse no ar!');
+  console.log(`  Neste computador:   http://localhost:${PORT}`);
+  lan().forEach(url => console.log(`  Celulares e outros: ${url}`));
+});

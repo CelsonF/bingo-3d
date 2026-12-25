@@ -1,0 +1,21 @@
+{
+  "name": "bingo-3d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bingo da Quermesse: bingo online em 3D com salas para jogar com amigos",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "internet": "node internet.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "optionalDependencies": {
+    "cloudflared": "0.9.0"
+  }
+}

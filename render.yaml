@@ -1,0 +1,9 @@
+# Hospedagem fixa no Render: New > Blueprint > escolha o repositório.
+services:
+  - type: web
+    name: bingo-da-quermesse
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev --omit=optional
+    startCommand: npm start
+    healthCheckPath: /ping
