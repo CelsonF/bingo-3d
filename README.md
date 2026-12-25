@@ -31,7 +31,8 @@ No plano gratuito, o servidor dorme depois de 15 minutos sem uso e leva cerca de
 Outra hospedagem de Node com WebSocket também serve, com `npm start`. As salas ficam na memória: use uma
 instância só; reiniciar encerra as partidas.
 
-Quem tiver o endereço entra no salão. Para um grupo restrito, use a sala fechada com código.
+Quem tiver o endereço entra no salão. Também dá para criar salas: as abertas aparecem
+na lista da página inicial, com o apelido de quem criou; as fechadas só abrem com o código.
 
 ## Regras
 
@@ -53,6 +54,8 @@ Quem tiver o endereço entra no salão. Para um grupo restrito, use a sala fecha
 - `internet.js`: túnel público temporário
 - `public/engine.js`: regras, usadas no servidor e no navegador
 - `public/scene.js`: cena 3D (three.js)
+- `public/fisica.js`: movimento das bolas dentro do globo
+- `public/gravador.js`: estúdio para gravar a voz de uma pessoa
 - `public/app.js`: telas, som e conexão
 - `public/voz/`: o locutor, um áudio por número (para trocar pela sua voz, veja `voz/LEIAME.md`)
 - `npm test`: testes das regras

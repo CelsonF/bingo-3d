@@ -163,3 +163,24 @@ test('tipo de jogo limita as cartelas por pessoa e só quem criou muda', () => {
   assert.equal(new Game({ code: 'Y', per: 99 }).per, 4);
   g.stop();
 });
+
+test('a lista de salas mostra só o necessário', () => {
+  const g = new Game({ code: 'ABCDE', per: 2, pub: true });
+  g.join('a', ana); g.join('b', bia); g.leave('b');
+  assert.deepEqual(g.card(), { c: 'ABCDE', d: 'Ana', n: 1, p: 2, f: 0 });
+  assert.equal(g.state().pub, 1); assert.equal(new Game({ code: 'X' }).state().pub, 0);
+});
+
+test('física: as bolas ficam dentro do globo, não se atravessam e param quando ele para', () => {
+  const { criar } = require('../public/fisica.js'), r = 0.132, f = criar(0.985, r), L = [];
+  for (let i = 0; i < 75; i++) { const a = i * 2.4, h = 0.75 * Math.sqrt(i / 75), b = f.nova([Math.cos(a) * h, (i % 5) * 0.12 - 0.3, Math.sin(a) * h], [0, 0, 0, 1]); f.bolas.add(b); L.push(b); }
+  const conferir = quando => {
+    let perto = 1;
+    L.forEach((a, i) => { assert.ok(Math.hypot(...a.p) <= 0.985 - r + 1e-6, quando); for (const b of L.slice(i + 1)) perto = Math.min(perto, Math.hypot(...a.p.map((x, k) => x - b.p[k])) / (2 * r)); });
+    assert.ok(perto > 0.95, `${quando}: sobreposição ${perto}`);
+  };
+  for (let i = 0; i < 600; i++) f.passo(2.1);
+  conferir('girando'); assert.ok(L.reduce((s, b) => s + Math.hypot(...b.w), 0) / 75 > 2, 'as bolas rolam');
+  for (let i = 0; i < 720; i++) f.passo(0);
+  conferir('parado'); assert.ok(L.reduce((s, b) => s + Math.hypot(...b.v), 0) / 75 < 0.03, 'sem tremer');
+});

@@ -28,12 +28,22 @@
   </div>
   <button id="salao" class="forte" disabled>Entrar no salão</button>
   <small id="rede" role="status">Abrindo o salão…</small>
+  <section id="abertas" aria-label="Salas abertas">
+    <h3>Salas abertas</h3>
+    <ul id="salas"></ul>
+    <small id="nenhuma">Nenhuma sala aberta agora. Crie a sua.</small>
+  </section>
   <form id="fechada">
     <button type="button" id="criar" class="claro" aria-expanded="false" aria-controls="nova" disabled>Criar sala</button>
     <input id="codigo" maxlength="5" autocapitalize="characters" autocomplete="off" aria-label="Código da sala" placeholder="Código">
     <button id="entrar" class="claro" disabled>Entrar</button>
   </form>
   <form id="nova" hidden>
+    <fieldset class="duas">
+      <legend>Quem pode entrar</legend>
+      <label><input type="radio" name="pub" value="1" checked><span>Aberta, aparece na lista</span></label>
+      <label><input type="radio" name="pub" value="0"><span>Fechada, só com código</span></label>
+    </fieldset>
     <fieldset>
       <legend>Tipo de jogo: cartelas por pessoa</legend>
       <label><input type="radio" name="per" value="1" checked><span>1</span></label>
@@ -43,6 +53,7 @@
     </fieldset>
     <button class="forte">Criar e entrar</button>
   </form>
+  <div class="dois"><button id="como" class="fino" type="button">Como jogar</button><button id="gravar" class="fino" type="button">Gravar a voz</button></div>
 </main>
 
 <main id="sala" class="papel">
@@ -53,7 +64,7 @@
     <div id="barra" aria-hidden="true"><span></span></div>
     <ul id="lista"></ul>
   </section>
-  <h3 id="tipo">Escolha sua cartela</h3>
+  <div id="titulo"><h3 id="tipo">Escolha sua cartela</h3><button id="sorte" class="claro" type="button">Sortear uma</button></div>
   <p id="quantas" role="status"></p>
   <ul id="minhas" aria-label="Suas cartelas" hidden></ul>
   <div id="banca"></div>
@@ -75,9 +86,34 @@
   <small id="fimEspera"></small>
 </section>
 
-<section id="canto" aria-live="polite"><b id="bola"></b><span id="apelido"></span><ul id="perto"></ul></section>
+<section id="canto" aria-live="polite"><div id="chamada"><b id="bola"></b><div id="ultimas" aria-label="Bolas anteriores"></div></div><span id="apelido"></span><ul id="perto"></ul></section>
 <p id="faixa" role="status"></p>
 <p id="aviso" role="status"></p>
+
+<dialog id="ajuda" class="caixa" aria-labelledby="ajudaT">
+  <h2 id="ajudaT">Como jogar</h2>
+  <ol>
+    <li>Escolha suas cartelas e aperte "Estou pronto". Quem criou a mesa inicia.</li>
+    <li>O globo sorteia uma bola por vez. Se o número estiver na sua cartela, toque nele.</li>
+    <li>Fechou cinco em linha, coluna ou diagonal? Aperte "Quina!" antes dos outros. A estrela do meio já vale.</li>
+    <li>Depois da quina, vale a cartela cheia. Quem fechar tudo primeiro aperta "Bingo!".</li>
+    <li>Gritar sem ter fechado trava o botão por 6 segundos.</li>
+  </ol>
+  <form method="dialog"><button class="forte">Entendi</button></form>
+</dialog>
+
+<dialog id="estudio" class="caixa" aria-labelledby="estudioT">
+  <h2 id="estudioT">Gravar a voz</h2>
+  <p id="estudioP" role="status"></p>
+  <p id="diga"></p>
+  <label for="frase">Frase, mude se quiser<textarea id="frase" rows="2" maxlength="90"></textarea></label>
+  <div id="nivel" aria-hidden="true"><span></span></div>
+  <button id="rec" class="forte" type="button">Gravar</button>
+  <div class="dois"><button id="ouvir" class="claro" type="button">Ouvir</button><button id="apagar" class="claro" type="button">Apagar</button></div>
+  <div class="dois"><button id="volta" class="claro" type="button">Anterior</button><button id="vai" class="claro" type="button">Próxima</button></div>
+  <small id="estudioS">Suas gravações tocam só no seu aparelho. Para valer para todo mundo, baixe o arquivo e envie a quem cuida do jogo.</small>
+  <div class="dois"><button id="baixar" class="claro" type="button">Baixar gravações</button><button id="fechar" class="claro" type="button">Fechar</button></div>
+</dialog>
 
 <footer>
   <label id="autoL"><input type="checkbox" id="auto"><span></span>Marcar sozinho</label>
@@ -86,7 +122,9 @@
 
 <script src="vendor/three.min.js"></script>
 <script src="engine.js"></script>
+<script src="fisica.js"></script>
 <script src="scene.js"></script>
+<script src="gravador.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

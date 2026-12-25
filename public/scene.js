@@ -139,6 +139,7 @@ async function makeScene(canvas, { onCell }) {
   /* ---------- as 75 bolas ---------- */
   const ballGeo = new T.SphereGeometry(1, 32, 20);
   const br = 0.132;
+  const mundo = Fisica.criar(0.985, br); // o movimento dentro do globo está em fisica.js
   const balls = [null];
   for (let n = 1; n <= 75; n++) {
     const col = Math.floor((n - 1) / 15);
@@ -153,48 +154,23 @@ async function makeScene(canvas, { onCell }) {
       }
     });
     const m = mesh(ballGeo, new T.MeshStandardMaterial({ map, roughness: 0.22, envMapIntensity: 0.55 }), 0, 0, 0, false);
-    balls.push({ n, m, st: '', p: new T.Vector3(), v: new T.Vector3(), w: new T.Vector3() });
+    balls.push({ n, m, st: '', f: mundo.nova([0, 0, 0], [0, 0, 0, 1]) });
   }
   function toCage(b) {
     if (b.st === 'cage') return;
     b.st = 'cage'; b.tw = null; b.m.castShadow = false;
-    do b.p.set(Math.random() - 0.5, Math.random() - 0.8, Math.random() - 0.5).multiplyScalar(1.5); while (b.p.length() > 0.84);
-    b.v.set(0, 0, 0);
-    globe.add(b.m); b.m.scale.setScalar(br);
-    b.m.quaternion.random();
+    const { p, v, w, q } = b.f;
+    do for (let i = 0; i < 3; i++) p[i] = (Math.random() - (i === 1 ? 0.8 : 0.5)) * 1.5; while (Math.hypot(...p) > 0.84);
+    v.fill(0); w.fill(0); b.f.alvo = null; mundo.bolas.add(b.f);
+    globe.add(b.m); b.m.scale.setScalar(br); b.m.quaternion.random(); b.m.quaternion.toArray(q);
   }
   balls.forEach(b => b && toCage(b));
 
-  const n3 = new T.Vector3(), wall = new T.Vector3(), d3 = new T.Vector3(), q4 = new T.Quaternion(), AX = new T.Vector3(1, 0, 0);
-  let spin = 0, pull = null; // pull: sorteio em andamento { b, t, a, v, to }
+  const q4 = new T.Quaternion();
+  let spin = 0, pull = null; // pull: sorteio em andamento
   function physics(dt) {
-    const inside = balls.filter(b => b && b.st === 'cage');
-    for (const b of inside) {
-      b.v.y -= 5.2 * dt; b.v.multiplyScalar(1 - 0.25 * dt); b.p.addScaledVector(b.v, dt);
-      const L = b.p.length(), lim = 0.985 - br;
-      if (L > lim) {
-        n3.copy(b.p).divideScalar(L); b.p.copy(n3).multiplyScalar(lim);
-        const vn = b.v.dot(n3); if (vn > 0) b.v.addScaledVector(n3, -1.35 * vn);
-        wall.crossVectors(AX, b.p).multiplyScalar(Math.min(spin, 3.4));
-        b.v.lerp(wall, Math.min(1, 7 * dt));
-        b.w.lerp(d3.crossVectors(b.v, n3).divideScalar(-br), 0.2);
-      }
-    }
-    const D = br * 2;
-    for (let i = 0; i < inside.length; i++) for (let j = i + 1; j < inside.length; j++) {
-      const a = inside[i], b = inside[j];
-      d3.subVectors(b.p, a.p); const s = d3.lengthSq();
-      if (s >= D * D || s < 1e-9) continue;
-      const L = Math.sqrt(s); d3.divideScalar(L);
-      const push = (D - L) / 2; a.p.addScaledVector(d3, -push); b.p.addScaledVector(d3, push);
-      const rel = a.v.dot(d3) - b.v.dot(d3);
-      if (rel > 0) { a.v.addScaledVector(d3, -rel * 0.72); b.v.addScaledVector(d3, rel * 0.72); a.w.multiplyScalar(0.96); b.w.multiplyScalar(0.96); }
-    }
-    for (const b of inside) {
-      const s = b.w.length();
-      if (s > 0.05) b.m.quaternion.premultiply(q4.setFromAxisAngle(n3.copy(b.w).divideScalar(s), Math.min(s, 14) * dt));
-      b.m.position.set(b.p.x, b.p.y + CY, b.p.z);
-    }
+    mundo.avancar(dt, spin);
+    for (const b of balls) if (b && mundo.bolas.has(b.f)) { const { p, q } = b.f; b.m.position.set(p[0], p[1] + CY, p[2]); b.m.quaternion.fromArray(q); }
   }
 
   /* ---------- tabuleiro das bolas sorteadas ---------- */
@@ -359,7 +335,7 @@ async function makeScene(canvas, { onCell }) {
     cord.geometry.setFromPoints(pts);
     for (let i = 0; i < flags.count; i++) flags.userData.p.push(pts[Math.round((i + 0.5) / flags.count * 90)]);
     rects = { globe: g, board: b, call, cards: k, wide, low };
-    const ball = Math.min(call.h * (wide ? 0.4 : 0.5), call.w * 0.42, 150);
+    const ball = Math.min(call.h * (low ? 0.6 : 0.42), call.w * 0.48, 150);
     rects.ball = ball;
     api.onLayout && api.onLayout(rects);
   }
@@ -368,10 +344,10 @@ async function makeScene(canvas, { onCell }) {
   const tmp = new T.Vector3(), Q0 = new T.Quaternion(), yAxis = new T.Vector3(0, 1, 0);
   const spots = {
     stop: () => [globe.localToWorld(tmp.set(...TRACK[4])), br * globe.scale.x],
-    hero: () => [at(rects.call.x + rects.ball / 2 + 4, rects.call.y + rects.ball / 2 + 6, 9, tmp), rects.ball / 2 * unit(9)],
+    hero: () => [at(rects.call.x + rects.ball / 2, rects.call.y + rects.ball / 2, 9, tmp), rects.ball / 2 * unit(9)],
     board: n => { const [x, y] = slot(n); return [board.localToWorld(tmp.set(x, y, 0.1)), 0.46 * board.scale.x]; },
   };
-  const go = (b, steps) => { scene.attach(b.m); b.st = 'out'; b.m.castShadow = true; b.steps = steps; next(b); };
+  const go = (b, steps) => { mundo.bolas.delete(b.f); scene.attach(b.m); b.st = 'out'; b.m.castShadow = true; b.steps = steps; next(b); };
   function next(b) {
     const s = b.steps.shift(); if (!s) return;
     b.spot = s[0]; b.tw = { t: 0, dur: s[1], turns: s[2] || 0, arc: s[3] || 0, p: b.m.position.clone(), s: b.m.scale.x, q: b.m.quaternion.clone() };
@@ -390,32 +366,45 @@ async function makeScene(canvas, { onCell }) {
       else { // freia o globo com o copinho para baixo
         const a = cage.rotation.x, v = Math.max(spin, 1); let to = Math.ceil(a / 6.2832) * 6.2832; while (to - a < v * 0.5) to += 6.2832;
         const b = balls[last]; b.st = 'pull'; b.m.castShadow = true;
-        pull = { b, t: 0, a, v, to, from: b.p.clone() };
+        pull = { b, t: 0, a, v, to, s: 0, vs: 0, sons: 0 };
       }
     }
     shown = list.slice();
   }
-  /* Um sorteio, em segundos: 0 a 1,2 freia e a bola entra no copinho; 1,2 abre a portinhola; até 2,3 rola no trilho. */
-  const T_STOP = 1.2, T_FALL = 1.4, T_ROLL = 2.25, inCup = new T.Vector3(0, -1.04, 0), pos = new T.Vector3();
-  function finish() { const { b } = pull; pull = null; b.m.position.set(...TRACK[4]); go(b, [['hero', 0.45, 1, 0.3]]); }
+  /* Um sorteio: o globo freia com o copinho para baixo e a bola abre caminho até ele (1,2 s), a portinhola abre,
+     a bola cai no trilho, rola ganhando velocidade, bate no batente, volta um pouco e para. */
+  const T_STOP = 1.2, T_ABRE = 1.38, T_FALL = 1.72, T_FIM = 3.05, CUP = -1.04, pos = new T.Vector3(), ant = new T.Vector3(), eixo = new T.Vector3();
+  const LONGE = line.getLength(), som = (n, s) => { if (pull.sons < n) { pull.sons = n; api.onSom && api.onSom(s); } };
+  const rolar = (m, de, para) => { // gira o que a distância pede: rolar sem deslizar
+    eixo.set(0, 1, 0).cross(ant.subVectors(para, de)); const d = eixo.length();
+    if (d > 1e-6) m.quaternion.premultiply(q4.setFromAxisAngle(eixo.divideScalar(d), d / br));
+  };
+  function finish() { const { b } = pull; pull = null; b.f.alvo = null; b.m.position.set(...TRACK[4]); go(b, [['hero', 0.5, 0, 0.3]]); api.onChega && api.onChega(); }
   function drawStep(dt) {
-    const d = pull; d.t += dt;
+    const d = pull, { b } = d; d.t += dt;
     if (d.t < T_STOP) { // curva que sai da velocidade atual e chega parada
       const u = d.t / T_STOP, h = d.to - d.a, was = cage.rotation.x;
       cage.rotation.x = d.a + h * (3 * u * u - 2 * u ** 3) + d.v * T_STOP * (u - 2 * u * u + u ** 3);
       spin = Math.max(0, (cage.rotation.x - was) / Math.max(dt, 0.001));
-      const k = Math.max(0, (u - 0.55) / 0.45); pos.lerpVectors(d.from, inCup, k * k * (3 - 2 * k));
-    } else {
-      if (cage.rotation.x) { cage.rotation.x = 0; spin = 0; }
-      if (d.t < T_FALL) { const k = Math.max(0, (d.t - T_STOP - 0.06) / (T_FALL - T_STOP - 0.06)); pos.set(0, inCup.y + (TRACK[0][1] - CY - inCup.y) * k * k, TRACK[0][2] * k); }
-      else {
-        const u = Math.min(1, (d.t - T_FALL) / (T_ROLL - T_FALL)), k = u * (0.55 + 0.45 * u); line.getPointAt(k, pos); pos.y -= CY;
-        d.b.m.rotateX(8 * dt); d.b.m.rotateZ(5 * dt);
-      }
+      b.f.alvo = u > 0.2 ? [0, -0.95, 0, 40 * u] : null;
+      return;
     }
-    flap.rotation.x = 1.5 * Math.min(1, Math.max(0, (d.t - T_STOP) / 0.12)) * Math.min(1, Math.max(0, (T_ROLL - d.t) / 0.3));
-    d.b.p.copy(pos); d.b.m.position.set(pos.x, pos.y + CY, pos.z);
-    if (d.t >= T_ROLL + 0.08) finish();
+    if (d.y === undefined) { d.y = b.f.p[1]; d.x = b.f.p[0]; d.z = b.f.p[2]; mundo.bolas.delete(b.f); cage.rotation.x = 0; spin = 0; }
+    flap.rotation.x = 1.5 * Math.min(1, Math.max(0, (d.t - T_ABRE + 0.05) / 0.1)) * Math.min(1, Math.max(0, (T_FIM - 0.4 - d.t) / 0.3));
+    if (d.t < T_ABRE) { const k = Math.min(1, (d.t - T_STOP) / 0.14), e = k * k; pos.set(d.x * (1 - e), d.y + (CUP - d.y) * e, d.z * (1 - e)); }
+    else if (d.t < T_FALL) { som(1, 'abre'); const k = (d.t - T_ABRE) / (T_FALL - T_ABRE); pos.set(0, CUP + (TRACK[0][1] - CY - CUP) * k * k, TRACK[0][2] * k); }
+    else {
+      som(2, 'cai');
+      const f = Math.min(dt, d.t - T_FALL);
+      if (!d.vs && !d.s) d.vs = 0.5;
+      d.vs += (d.bateu ? 1.6 : 2.3) * f; d.s += d.vs * f;
+      if (d.s >= LONGE) { d.s = LONGE; if (d.vs > 0.25) som(3, 'bate'); d.vs = d.vs > 0.25 ? -d.vs * 0.3 : 0; d.bateu = true; }
+      line.getPointAt(Math.max(0, d.s) / LONGE, pos); pos.y -= CY;
+      const q = d.t - T_FALL; if (q < 0.3) pos.y += Math.abs(Math.sin(q / 0.15 * Math.PI)) * 0.07 * (1 - q / 0.3); // quique ao cair no trilho
+      pos.y += CY; if (d.antes) rolar(b.m, d.antes, pos); (d.antes = d.antes || new T.Vector3()).copy(pos); pos.y -= CY;
+    }
+    b.m.position.set(pos.x, pos.y + CY, pos.z);
+    if (d.t >= T_FIM) finish();
   }
   function shelve() { const b = balls[shown[shown.length - 1]]; if (b && b.spot === 'hero') go(b, [['board', 0.8, 1, 0.5]]); }
 
@@ -447,11 +436,11 @@ async function makeScene(canvas, { onCell }) {
   function frame(ms) {
     if (dead) return;
     requestAnimationFrame(frame);
-    const dt = Math.min(0.12, (ms - prev) / 1000 || 0.016), pd = Math.min(0.033, dt); prev = ms; now += dt;
+    const dt = Math.min(0.12, (ms - prev) / 1000 || 0.016); prev = ms; now += dt;
     if (canvas.clientWidth !== W || canvas.clientHeight !== H) layout();
     if (pull) drawStep(dt);
     else { spin += ((calm ? 0 : 2.1) - spin) * Math.min(1, dt * 1.5); cage.rotation.x += spin * dt; flap.rotation.x = 0; }
-    physics(pd / 2); physics(pd / 2);
+    physics(dt);
     const lk = calm ? 0 : Math.min(1, dt * 4); lean.x += (aim.x - lean.x) * lk; lean.y += (aim.y - lean.y) * lk;
     globe.rotation.y = -0.38 + lean.x * 0.25; board.rotation.y = lean.x * 0.05;
 
@@ -498,7 +487,7 @@ async function makeScene(canvas, { onCell }) {
     setCards, mark, glow, refuse, setDrawn, shelve, celebrate, layout, COLS,
     marks: k => cards[k] ? cards[k].marks : new Set(),
     setMode(m) { mode = m; layout(); },
-    drawTime: calm ? 0 : 2500, // ms entre o sorteio e a bola aparecer em destaque
+    drawTime: calm ? 0 : 5000, // ms: o máximo de espera entre o sorteio e a bola em destaque; onChega avisa quando ela sai do trilho
     clear() { pull = null; setCards([]); setDrawn([]); balls.forEach(b => b && toCage(b)); shown = []; },
     begin(onLayout) { api.onLayout = onLayout; layout(); requestAnimationFrame(frame); },
     where: (k, i) => { // centro da casa na tela, usado nos testes

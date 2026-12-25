@@ -3,11 +3,16 @@
 Os áudios ficam em `public/voz/`: um MP3 por número (`1.mp3` a `75.mp3`) e os avisos `comeco`, `quina`, `bingo`,
 `ganhou`, `falso` e `fim`. `public/voz/falas.json` guarda o texto que aparece na tela.
 
-## Usar a sua própria voz
+## Usar uma voz humana
 
-Grave, por exemplo, "Ene, trinta e três! Idade de Cristo, sô!" e troque `public/voz/33.mp3` pelo seu arquivo MP3.
-Mude o texto em `public/voz/falas.json` se precisar e aumente `VERSAO` em `public/app.js`, para os navegadores
-baixarem o áudio novo. Cada fala deve ter até uns 6 segundos.
+Na página inicial, toque em "Gravar a voz". O estúdio mostra as 81 frases, uma por vez, e o texto pode ser mudado.
+As gravações já tocam no aparelho de quem gravou. Para valer para todo mundo, toque em "Baixar gravações" e rode aqui:
+
+    python instalar.py vozes-do-bingo.zip
+
+Ele troca os MP3 em `public/voz/`, acerta os textos e aumenta `VERSAO` em `public/app.js`, para os navegadores baixarem
+o áudio novo. Frase que não foi gravada continua com a voz sintética. Precisa do ffmpeg. O microfone só funciona em
+endereço `https` ou em `localhost`. Use só vozes de quem concordou em gravar.
 
 ## Gerar de novo
 

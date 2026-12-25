@@ -18,6 +18,8 @@ const HALL = 'SALAO'; // a partida aberta, onde cai todo mundo que está na rede
 const FILES = {
   '/': ['index.html', 'text/html'],
   '/style.css': ['style.css', 'text/css'],
+  '/fisica.js': ['fisica.js', 'text/javascript'],
+  '/gravador.js': ['gravador.js', 'text/javascript'],
   '/engine.js': ['engine.js', 'text/javascript'],
   '/scene.js': ['scene.js', 'text/javascript'],
   '/app.js': ['app.js', 'text/javascript'],
@@ -62,6 +64,7 @@ const server = http.createServer((req, res) => {
     // o endereço interno só interessa a quem já está na rede local
     lan: /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(req.headers.host || '') ? lan() : [],
   }));
+  if (url === '/salas') return res.writeHead(200, { ...HEADERS, 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(salas()));
   const file = Object.hasOwn(cache, url) && cache[url];
   if (!file) return res.writeHead(404, HEADERS).end();
   const gz = file.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
@@ -73,12 +76,18 @@ const server = http.createServer((req, res) => {
 
 /* código -> { game, seats: Map(chave secreta -> { id, ws }), idle } */
 const rooms = new Map();
+/* Para a página inicial: gente no salão e as salas abertas. As fechadas não aparecem. */
+function salas() {
+  const hall = rooms.get(HALL), L = [];
+  for (const { game } of rooms.values()) if (game.pub && L.length < 30) { const c = game.card(); if (c.n) L.push(c); }
+  return { salao: hall ? hall.game.card().n : 0, salas: L.sort((a, b) => a.f - b.f || b.n - a.n) };
+}
 
-function openRoom(code, per) {
+function openRoom(code, per, pub) {
   while (!code || rooms.has(code)) code = newCode();
   const room = { seats: new Map(), idle: null };
   room.game = new Game({
-    code, per,
+    code, per, pub,
     max: MAX_PLAYERS,
     open: code === HALL,
     onKick(id) {
@@ -128,7 +137,7 @@ wss.on('connection', (ws, req) => {
       if (m.t === 'create') {
         if ([...rooms.values()].filter(r => r.ip === ip).length >= MAX_ROOMS_PER_IP) return fail('Você já abriu salas demais. Use uma delas ou espere um minuto.');
         if (rooms.size >= MAX_ROOMS) return fail('O salão está lotado. Tente daqui a pouco.');
-        room = openRoom(null, m.per);
+        room = openRoom(null, m.per, m.pub === true);
         room.ip = ip;
       } else if (m.t === 'join') {
         const code = String(m.code).toUpperCase();

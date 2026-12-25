@@ -76,15 +76,16 @@
   const unpack = s => ({ ...s, players: (Array.isArray(s.players) ? s.players : []).filter(Array.isArray).map(([id, n, f, c, p, b, m]) => ({ id, n, f, c, p, off: b & 1, rd: b & 2, in: b & 4, m })) });
 
   class Game {
-    constructor({ code, onChange, onKick, saved, max = MAX_PLAYERS, open = false, per = MAX_CARDS }) {
+    constructor({ code, onChange, onKick, saved, max = MAX_PLAYERS, open = false, per = MAX_CARDS, pub = false }) {
       this.max = max;
-      this.open = open; // salão aberto, sem código
+      this.open = open; // salão, sem código
       this.onChange = onChange || (() => {});
       this.onKick = onKick || (() => {}); // avisa quem foi tirado da mesa
       this.timers = new Set();
       this.past = new Map(); // pontos e cartelas de quem saiu e pode voltar
       Object.assign(this, {
         code, phase: 'lobby', round: 0, seed: newCode(), speed: 'normal', per: isPer(per) ? per : MAX_CARDS, total: max * PER_SEAT,
+        pub: !!pub, // sala aberta: aparece na lista da página inicial
         host: null, players: [], bag: [], drawn: [], prize: 'quina', wins: [], note: null, k: 0,
       }, saved);
       if (this.phase === 'play') this.later(() => this.tick(), 2500);
@@ -227,11 +228,16 @@
       this.later(() => this.tick(), 12000);
       this.changed();
     }
+    /* O que a lista de salas mostra a quem ainda não entrou. */
+    card() {
+      const h = this.get(this.host);
+      return { c: this.code, d: h ? h.n : '', n: this.players.filter(p => !p.off).length, p: this.per, f: this.idle ? 0 : 1 };
+    }
     /* Tudo o que os jogadores podem ver. A ordem das próximas bolas fica de fora. */
     state() {
       const { code, phase, round, seed, speed, per, total, host, prize, note } = this;
       return {
-        code, phase, round, seed, speed, per, total, host, prize, note, open: this.open ? 1 : 0,
+        code, phase, round, seed, speed, per, total, host, prize, note, open: this.open ? 1 : 0, pub: this.pub ? 1 : 0,
         ok: this.may() ? 1 : 0, // já pode iniciar
         drawn: this.drawn.slice(), wins: this.wins.slice(),
         players: this.players.map(p => ({

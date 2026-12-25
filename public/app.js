@@ -22,11 +22,22 @@ function tone(freqs, len = 0.12, type = 'triangle', vol = 0.12) {
   } catch {}
 }
 
+/* Sons da bola: portinhola, queda no trilho e batida no batente. */
+function clique(tipo) {
+  if (!voz || !ac || ac.state !== 'running') return;
+  const [freq, vol, len] = { abre: [1500, 0.05, 0.05], cai: [900, 0.16, 0.09], bate: [650, 0.22, 0.12] }[tipo];
+  const n = Math.ceil(ac.sampleRate * len), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 4;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 3; g.gain.value = vol * 3;
+  s.connect(f).connect(g).connect(ac.destination); s.start();
+}
+
 /* O locutor: gravações em voz/, uma por número, mais as falas de começo e fim. falas.json traz o texto de cada uma. */
 const VERSAO = '2', clipes = new Map();
 let falas = {}, tocando = null, vez = 0;
 const lerFalas = fetch('voz/falas.json').then(r => r.json()).then(j => { falas = j; }).catch(() => {});
-const zoeira = n => falas[n] ? String(falas[n]) : '';
+const zoeira = n => { const meu = window.Vozes && Vozes.get(String(n)); return meu ? meu.texto : falas[n] ? String(falas[n]) : ''; };
 function clipe(k) {
   if (!clipes.has(k)) clipes.set(k, fetch(`voz/${k}.mp3?v=${VERSAO}`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).catch(e => { clipes.delete(k); throw e; }));
   return clipes.get(k);
@@ -45,11 +56,13 @@ async function say(chaves, reserva) {
   try {
     audio();
     for (const k of chaves) {
-      const buf = await ac.decodeAudioData((await clipe(k)).slice(0));
+      const meu = window.Vozes && Vozes.get(k); // gravação feita neste aparelho
+      const buf = await ac.decodeAudioData(meu ? await meu.blob.arrayBuffer() : (await clipe(k)).slice(0));
       if (vez !== minha || performance.now() - inicio > 9000) return;
-      const f = tocando = ac.createBufferSource(); f.buffer = buf; f.connect(ac.destination);
+      const f = tocando = ac.createBufferSource(); f.buffer = buf;
+      if (meu) { const g = ac.createGain(); g.gain.value = meu.ganho; f.connect(g).connect(ac.destination); } else f.connect(ac.destination);
       const fim = new Promise(r => { f.onended = r; });
-      f.start();
+      if (meu) f.start(0, meu.ini, meu.fim - meu.ini); else f.start();
       await fim; if (vez !== minha) return;
     }
   } catch {
@@ -92,7 +105,7 @@ function clock(fn) { // continua batendo mesmo com a aba em segundo plano
     return () => { w.terminate(); clearInterval(t); };
   } catch { const t = setInterval(fn, 500); return () => clearInterval(t); }
 }
-async function playRoom(room, code, who, hall, create, per) {
+async function playRoom(room, code, who, hall, create, tipo = {}) {
   toast('Procurando a mesa…');
   const r = await room.join('mesa-' + code.toLowerCase()), born = Date.now(), seen = {};
   let game = null, epoch = 0, last = null, raw = null, lost = born, q = [], k = Date.now(); // k só cresce, mesmo para quem sai e volta
@@ -100,17 +113,22 @@ async function playRoom(room, code, who, hall, create, per) {
   const me = net = {
     kind: 'room', me: null, code, hall,
     send(a) { if (game) return game.act(me.me, a); q = [...q, { ...a, k: ++k }].slice(-8); r.presence({ q }).catch(() => {}); },
-    close() { stopClock(); if (game) game.stop(); room.presence({ mesa: null }).catch(() => {}); r.leave(); },
+    close() { stopClock(); if (game) game.stop(); room.presence({ mesa: null, sala: null }).catch(() => {}); r.leave(); },
   };
+  let dito = 'null';
+  function anunciar() { // sala aberta: quem sorteia conta para a página inicial
+    const sala = game && net === me && game.pub ? game.card() : null, j = JSON.stringify(sala);
+    if (j !== dito) { dito = j; room.presence({ sala }).catch(() => {}); }
+  }
   const stopClock = clock(() => { if (game) game.run(); look(); });
   const newest = p => Array.isArray(p.presence.q) ? p.presence.q.reduce((m, a) => Math.max(m, Number(a && a.k) || 0), 0) : 0;
   function host(others) {
     epoch++; q = []; r.presence({ q: null }).catch(() => {});
     if (last) others.forEach(p => { seen[p.peer] = newest(p); });
     fora = new Set(raw && Array.isArray(raw.x) ? raw.x : []);
-    game = new Game({ code, open: hall, per, saved: last ? Game.resume(last) : null, onKick: id => fora.add(id), onChange: s => {
+    game = new Game({ code, open: hall, ...tipo, saved: last ? Game.resume(last) : null, onKick: id => fora.add(id), onChange: s => {
       if (net !== me) return;
-      r.presence({ h: epoch, s: { ...pack(s), x: [...fora] } }).catch(() => toast('A mesa ficou grande demais para esta sala.')); onState(s);
+      r.presence({ h: epoch, s: { ...pack(s), x: [...fora] } }).catch(() => toast('A mesa ficou grande demais para esta sala.')); anunciar(); onState(s);
     } });
     if (last) toast('Quem sorteava saiu. A mesa continua por aqui.');
     game.join(me.me, who);
@@ -123,7 +141,7 @@ async function playRoom(room, code, who, hall, create, per) {
     const others = here.filter(p => !p.sameTab);
     const top = others.filter(p => p.presence.h > 0 && p.presence.s).sort((a, b) => b.presence.h - a.presence.h || (a.peer < b.peer ? -1 : 1))[0];
     if (game && top && (top.presence.h > epoch || (top.presence.h === epoch && top.peer < me.me))) { // já tem outra pessoa sorteando
-      game.stop(); game = null; r.presence({ h: null, s: null }).catch(() => {});
+      game.stop(); game = null; r.presence({ h: null, s: null }).catch(() => {}); anunciar();
     }
     if (game) {
       for (const id of fora) if (!others.some(p => p.peer === id)) { fora.delete(id); game.changed(); }
@@ -168,7 +186,8 @@ async function connect() {
     if (!room) { $('rede').textContent = 'Para jogar com os outros, entre com sua conta do Claude e peça um convite a quem criou a página.'; return; }
     ready({ room });
     const count = () => {
-      const all = room.peers().filter(p => p.kind === 'viewer'), n = all.length, m = all.filter(p => p.presence.mesa).length;
+      const all = room.peers().filter(p => p.kind === 'viewer'); paintSalas(all.map(p => p.presence.sala));
+      const n = all.length, m = all.filter(p => p.presence.mesa).length;
       $('rede').textContent = m ? `${m} ${m > 1 ? 'pessoas' : 'pessoa'} no salão agora, é só entrar.` : n > 1 ? `${n} pessoas nesta página. Entre no salão para jogarem juntas.` : 'Só você por aqui. Entre no salão e chame o pessoal.';
     };
     room.onPeers(count, () => { $('rede').textContent = 'O salão online não está disponível para você.'; for (const id of ['salao', 'criar', 'entrar']) $(id).disabled = true; });
@@ -178,9 +197,34 @@ async function connect() {
     const j = await (await fetch('ping')).json(); if (!j.bingo) throw 0;
     lanUrls = [j.url, ...(j.lan || [])].filter(u => /^https?:\/\//.test(u));
     ready({ ws: true });
-    $('rede').textContent = 'Todo mundo que abrir este endereço cai na mesma mesa.';
+    const ver = async () => {
+      if (view !== 'menu' || document.hidden) return;
+      try {
+        const { salao, salas } = await (await fetch('salas')).json(); paintSalas(salas);
+        $('rede').textContent = salao ? `${salao} ${salao > 1 ? 'pessoas' : 'pessoa'} no salão agora, é só entrar.` : 'Todo mundo que entrar no salão cai na mesma mesa.';
+      } catch {}
+    };
+    await ver(); setInterval(ver, 4000); document.addEventListener('visibilitychange', ver); verSalas = ver;
     const c = location.hash.match(/^#sala-([A-Za-z0-9]{5})$/); if (c) $('codigo').value = c[1].toUpperCase();
   } catch { $('rede').textContent = 'Não achei o servidor do bingo. Recarregue a página daqui a pouco.'; }
+}
+
+/* Salas abertas na página inicial. O que vem dos outros é só texto. */
+let verSalas = () => {}, salasVistas = '';
+function paintSalas(L) {
+  const ok = new Map();
+  for (const s of L) if (s && /^[A-Z0-9]{5}$/.test(s.c) && s.c !== 'SALAO' && Number(s.n) > 0) ok.set(s.c, { c: s.c, d: cleanName(s.d), n: Math.min(200, Math.floor(s.n)), p: isPer(s.p) ? s.p : MAX_CARDS, f: s.f ? 1 : 0 });
+  const salas = [...ok.values()].sort((a, b) => a.f - b.f || b.n - a.n).slice(0, 30), key = JSON.stringify(salas);
+  if (key === salasVistas) return; // sem mudança, não refaz: um toque em andamento não se perde
+  salasVistas = key;
+  $('nenhuma').hidden = salas.length > 0;
+  $('salas').replaceChildren(...salas.map(s => {
+    const e = document.createElement('li'), t = document.createElement('span'), n = document.createElement('b'), d = document.createElement('small'), b = document.createElement('button');
+    n.textContent = `Sala de ${s.d}`;
+    d.textContent = `${s.n} ${s.n > 1 ? 'pessoas' : 'pessoa'}, ${s.p > 1 ? `até ${s.p} cartelas` : '1 cartela'}${s.f ? ', jogando agora' : ''}`;
+    b.type = 'button'; b.className = 'claro'; b.textContent = 'Entrar'; b.setAttribute('aria-label', `Entrar na sala de ${s.d}`); b.onclick = () => enter(s.c, false);
+    t.append(n, d); e.append(t, b); return e;
+  }));
 }
 
 /* ---------- estado que chega ---------- */
@@ -188,7 +232,7 @@ function clean(s) {
   const num = n => Number(n) || 0, balls = Array.isArray(s.drawn) ? s.drawn.filter(n => Number.isInteger(n) && n > 0 && n < 76) : [];
   return {
     code: String(s.code || '').slice(0, 5), phase: ['lobby', 'play', 'end'].includes(s.phase) ? s.phase : 'lobby', round: num(s.round), seed: String(s.seed).slice(0, 20),
-    speed: Object.hasOwn(SPEEDS, s.speed) ? s.speed : 'normal', per: isPer(s.per) ? s.per : MAX_CARDS, total: Math.min(1000, Math.max(6, num(s.total))), host: String(s.host), prize: s.prize === 'bingo' ? 'bingo' : 'quina', open: !!s.open, ok: !!s.ok,
+    speed: Object.hasOwn(SPEEDS, s.speed) ? s.speed : 'normal', per: isPer(s.per) ? s.per : MAX_CARDS, total: Math.min(1000, Math.max(6, num(s.total))), host: String(s.host), prize: s.prize === 'bingo' ? 'bingo' : 'quina', open: !!s.open, pub: !!s.pub, ok: !!s.ok,
     drawn: [...new Set(balls)], note: s.note ? { k: num(s.note.k), id: String(s.note.id), n: cleanName(s.note.n) } : null,
     wins: (s.wins || []).slice(0, 2).map(w => ({ t: w.t === 'bingo' ? 'bingo' : 'quina', id: String(w.id), n: cleanName(w.n), card: num(w.card), no: num(w.no), ball: num(w.ball), at: num(w.at) })),
     players: (s.players || []).slice(0, 200).map(p => ({ id: String(p.id), n: cleanName(p.n), f: cleanFull(p.f), c: (Array.isArray(p.c) ? p.c : []).filter(isCard).slice(0, MAX_CARDS), p: num(p.p), off: !!p.off, rd: !!p.rd, in: !!p.in, m: num(p.m) })),
@@ -222,7 +266,7 @@ function onState(raw) {
       clearTimeout(espera); espera = null;
       myCards = cardsOf(S.seed, me); lockUntil = 0;
       scene.setDrawn([]); scene.setCards(myCards);
-      $('bola').textContent = ''; $('apelido').textContent = S.drawn.length ? '' : 'Lá vem a primeira bola…';
+      $('bola').textContent = ''; $('ultimas').replaceChildren(); $('apelido').textContent = S.drawn.length ? '' : 'Lá vem a primeira bola…';
       scene.setDrawn(S.drawn, S.drawn.length > 0);
       if (!S.drawn.length) { say(['comeco'], 'Vai começar o bingo! Valendo a quina.'); if (!auto && S.round === 1) toast('Toque no número sorteado para pôr a ficha.'); }
       else announce(true);
@@ -245,6 +289,7 @@ function onState(raw) {
 function announce(quiet) {
   const n = S.drawn[S.drawn.length - 1], L = letterOf(n);
   $('bola').textContent = `${L} ${n}`; $('apelido').textContent = zoeira(n) || `${S.drawn.length}ª bola`;
+  $('ultimas').replaceChildren(...S.drawn.slice(-5, -1).reverse().map(v => { const e = document.createElement('i'); e.textContent = v; e.style.borderColor = scene.COLS[Math.floor((v - 1) / 15)]; return e; }));
   placePeople();
   if (quiet) return;
   tone([520, 780], 0.09);
@@ -280,6 +325,7 @@ function show(v) {
   view = v; document.body.dataset.view = v;
   scene.setMode(v === 'play' ? 'play' : 'menu');
   if (v === 'sala' || v === 'menu') scene.clear();
+  if (v === 'menu') verSalas();
   $('sair').hidden = v === 'menu'; if (v === 'menu') $('chip').hidden = true;
 }
 const li = (text, mine, extra) => { const e = document.createElement('li'); const a = document.createElement('span'); a.textContent = text; e.append(a); if (extra != null) { const b = document.createElement('b'); b.textContent = extra; e.append(b); } if (mine) e.classList.add('eu'); return e; };
@@ -300,6 +346,7 @@ function paint() {
       inviteText = hall ? 'Vem jogar bingo comigo! Abra a página e toque em Entrar no salão.' : `Vem jogar bingo comigo! O código da sala é ${S.code}.`;
       $('convite').textContent = hall ? 'Quem abrir esta página e tocar em Entrar no salão cai nesta mesa.' : `Passe o código ${S.code} para quem você quer na mesa.`;
     }
+    if (S.pub) $('convite').textContent = 'Sala aberta: ela aparece na lista da página inicial. ' + $('convite').textContent;
     const running = S.phase === 'play', dono = S.host === net.me, boss = S.players.find(p => p.id === S.host);
     paintGente(people, running);
     $('regras').hidden = running || !dono;
@@ -397,6 +444,7 @@ function paintMinhas(eu) {
   $('tipo').textContent = S.per > 1 ? `Escolha até ${S.per} cartelas` : 'Escolha sua cartela';
   $('quantas').textContent = !n ? (S.per > 1 ? `Este jogo vale até ${S.per} cartelas por pessoa. Toque nas que quiser.` : 'Este jogo é de uma cartela por pessoa. Toque na que quiser.')
     : S.per > 1 ? `Você tem ${n} de ${S.per}.` : 'Esta é a sua. Para trocar, toque em outra.';
+  $('sorte').disabled = S.per > 1 && n >= S.per;
   const key = S.seed + eu.c.join() + '/' + S.per;
   if (key === leque) return; // sem mudança, não refaz: um toque em andamento não se perde
   leque = key; $('minhas').hidden = !n; $('minhas').style.setProperty('--n', Math.max(3, S.per));
@@ -426,14 +474,12 @@ function paintPlay() {
 let rows = 4, area = null;
 function placeCall(r) {
   const c = $('canto'); area = r;
-  c.style.left = r.call.x + r.ball + 14 + 'px'; c.style.top = r.call.y + 10 + 'px'; c.style.width = r.call.w - r.ball - 14 + 'px';
+  c.style.left = r.call.x + 'px'; c.style.top = r.call.y + 'px'; c.style.width = r.call.w + 'px';
+  $('chamada').style.height = r.ball + 'px'; $('chamada').style.marginLeft = r.ball + 12 + 'px';
   placePeople(); paintPlay();
 }
-function placePeople() { // a lista desce quando a zoeira ocupa mais linhas
-  if (!area) return;
-  const r = area, p = $('perto'), step = innerWidth <= 520 ? 26 : 31, a = $('apelido'), top = Math.max(r.ball + 8, a.offsetTop + a.offsetHeight + 8);
-  p.style.left = -(r.ball + 8) + 'px'; p.style.top = top + 'px'; p.style.width = Math.min(r.call.w - 8, 330) + 'px';
-  rows = Math.max(0, Math.min(6, Math.floor((r.call.h - top - 8) / step)));
+function placePeople() { // cabe quem couber embaixo da zoeira
+  if (area) rows = Math.max(0, Math.min(6, Math.floor((area.call.h - $('perto').offsetTop - 6) / (innerWidth <= 520 ? 26 : 32))));
 }
 let toastT;
 // fica = o aviso só some quando a pessoa tocar na tela
@@ -455,14 +501,14 @@ function who() {
 }
 const busy = async fn => { try { await fn(); } catch { leave('Não consegui abrir a sala. Tente de novo.'); } };
 for (const [id, k] of [['nome', 'nomeC'], ['apelido0', 'nome']]) { $(id).value = store.get(k) || ''; $(id).oninput = e => store.set(k, e.target.value); }
-const enter = (code, hall, create, per) => busy(async () => {
+const enter = (code, hall, create, tipo) => busy(async () => {
   const w = who(); if (!w) return; tone([400], 0.05);
-  if (online.ws) return playSocket({ t: create ? 'create' : 'join', code: create ? undefined : code, per, name: w });
-  await playRoom(online.room, code, w, hall, create, per);
+  if (online.ws) return playSocket({ t: create ? 'create' : 'join', code: create ? undefined : code, ...tipo, name: w });
+  await playRoom(online.room, code, w, hall, create, tipo);
 });
 $('salao').onclick = () => enter('SALAO', true);
 $('criar').onclick = () => { const abrir = $('nova').hidden; $('nova').hidden = !abrir; $('criar').setAttribute('aria-expanded', abrir); if (abrir) { $('nova').scrollIntoView({ block: 'nearest' }); $('nova').querySelector(':checked').focus(); } };
-$('nova').onsubmit = e => { e.preventDefault(); if (online) enter(newCode(), false, true, Number(new FormData(e.target).get('per'))); };
+$('nova').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); if (online) enter(newCode(), false, true, { per: Number(f.get('per')), pub: f.get('pub') === '1' }); };
 $('fechada').onsubmit = e => {
   e.preventDefault(); if (!online) return;
   const code = $('codigo').value.trim().toUpperCase();
@@ -473,6 +519,12 @@ $('pronto').onclick = e => {
   const eu = S && S.players.find(p => p.id === net.me); if (!eu) return;
   tone([520, 700], 0.06); net.send(e.currentTarget.dataset.faz === 'start' ? { t: 'start' } : { t: 'ready', v: !eu.rd });
 };
+$('sorte').onclick = () => { // uma cartela livre qualquer
+  const eu = S && S.players.find(p => p.id === net.me); if (!eu) return;
+  const tomadas = new Set(S.players.flatMap(p => p.off ? [] : p.c)), livres = Array.from({ length: S.total }, (_, i) => i + 1).filter(n => !tomadas.has(n));
+  if (livres.length) pick(livres[Math.floor(Math.random() * livres.length)]);
+};
+$('como').onclick = () => $('ajuda').showModal();
 $('denovo').onclick = () => { if (!S) return; done = S.round; show('sala'); paint(); };
 const turn = d => { if (!S) return; const all = Math.ceil(S.total / 6); page = (page + d + all) % all; paint(); };
 $('antes').onclick = () => turn(-1); $('depois').onclick = () => turn(1);
@@ -500,7 +552,7 @@ function onCell(k, i) {
 /* ---------- começo ---------- */
 async function start() {
   try { scene = await makeScene($('cena'), { onCell }); } catch (e) { console.error(e); $('rede').textContent = 'Este navegador não conseguiu abrir o 3D. Tente em outro, com aceleração gráfica ligada.'; return; }
-  scene.begin(placeCall);
+  scene.onSom = clique; scene.onChega = () => revelar(); scene.begin(placeCall);
   connect();
 }
 window.jogo = { get eu() { return net && net.me; }, get S() { return S; }, get cards() { return myCards; }, get scene() { return scene; } };
