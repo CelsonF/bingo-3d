@@ -130,3 +130,16 @@ test('salão aberto não tem prazo: sem todos prontos, ninguém inicia', () => {
   g.act('a', { t: 'start' }); assert.equal(g.phase, 'play');
   g.stop();
 });
+
+test('só quem criou tira alguém, fora da rodada; a pessoa pode voltar', () => {
+  const saiu = [], g = new Game({ code: 'SALAO', open: true, onKick: id => saiu.push(id) });
+  g.join('a', ana); g.join('b', bia); g.join('c', { n: 'Caio' }); pick(g, 'a', 1); pick(g, 'b', 2); ready(g, 'b'); pick(g, 'c', 3);
+  g.act('b', { t: 'kick', id: 'c' }); assert.equal(g.players.length, 3);
+  for (const id of ['a', 'zzz', null, {}]) g.act('a', { t: 'kick', id });
+  assert.equal(g.players.length, 3); assert.deepEqual(saiu, []);
+  g.act('a', { t: 'kick', id: 'c' }); assert.deepEqual(saiu, ['c']); assert.ok(!g.get('c')); assert.ok(g.state().ok);
+  assert.ok(g.join('c', { n: 'Caio' })); assert.ok(!g.state().ok);
+  pick(g, 'c', 3); ready(g, 'c'); g.act('a', { t: 'start' }); g.act('a', { t: 'kick', id: 'b' });
+  assert.equal(g.phase, 'play'); assert.ok(g.get('b'), 'no meio da rodada, ninguém é tirado');
+  g.stop();
+});

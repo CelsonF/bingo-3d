@@ -1,7 +1,7 @@
 /* Telas, sons e conexão. As regras estão em engine.js e o 3D em scene.js. */
 {
 const $ = id => document.getElementById(id);
-const { Game, SPEEDS, LINES, POINTS, MAX_CARDS, cardNo, cardsOf, letterOf, cleanName, cleanFull, isCard, pack, unpack, newCode } = Bingo;
+const { Game, TIRADO, SPEEDS, LINES, POINTS, MAX_CARDS, cardNo, cardsOf, letterOf, cleanName, cleanFull, isCard, pack, unpack, newCode } = Bingo;
 const store = { get(k) { try { return localStorage.getItem('bingo.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('bingo.' + k, v); } catch {} } };
 let scene, net = null, online = null, S = null, view = 'menu', auto = store.get('auto') === '1', voz = store.get('voz') !== '0', lockUntil = 0, inviteText = '', lanUrls = [];
 let done = 0, page = -1; // resultado já visto, página da banca
@@ -97,6 +97,7 @@ async function playRoom(room, code, who, hall, create) {
   toast('Procurando a mesa…');
   const r = await room.join('mesa-' + code.toLowerCase()), born = Date.now(), seen = {};
   let game = null, epoch = 0, last = null, raw = null, lost = born, q = [], k = Date.now(); // k só cresce, mesmo para quem sai e volta
+  let fora = new Set(), sentei = false; // quem foi tirado da mesa e ainda não saiu da sala; se eu já apareci na mesa
   const me = net = {
     kind: 'room', me: null, code, hall,
     send(a) { if (game) return game.act(me.me, a); q = [...q, { ...a, k: ++k }].slice(-8); r.presence({ q }).catch(() => {}); },
@@ -107,9 +108,10 @@ async function playRoom(room, code, who, hall, create) {
   function host(others) {
     epoch++; q = []; r.presence({ q: null }).catch(() => {});
     if (last) others.forEach(p => { seen[p.peer] = newest(p); });
-    game = new Game({ code, open: hall, saved: last ? Game.resume(last) : null, onChange: s => {
+    fora = new Set(raw && Array.isArray(raw.x) ? raw.x : []);
+    game = new Game({ code, open: hall, saved: last ? Game.resume(last) : null, onKick: id => fora.add(id), onChange: s => {
       if (net !== me) return;
-      r.presence({ h: epoch, s: pack(s) }).catch(() => toast('A mesa ficou grande demais para esta sala.')); onState(s);
+      r.presence({ h: epoch, s: { ...pack(s), x: [...fora] } }).catch(() => toast('A mesa ficou grande demais para esta sala.')); onState(s);
     } });
     if (last) toast('Quem sorteava saiu. A mesa continua por aqui.');
     game.join(me.me, who);
@@ -125,7 +127,9 @@ async function playRoom(room, code, who, hall, create) {
       game.stop(); game = null; r.presence({ h: null, s: null }).catch(() => {});
     }
     if (game) {
+      for (const id of fora) if (!others.some(p => p.peer === id)) { fora.delete(id); game.changed(); }
       for (const p of others) {
+        if (fora.has(p.peer)) continue;
         const w = p.presence; if (typeof w.n !== 'string') continue;
         const known = game.get(p.peer);
         if ((!known || known.off) && !game.join(p.peer, w)) continue;
@@ -136,7 +140,12 @@ async function playRoom(room, code, who, hall, create) {
     }
     if (top) {
       lost = now; epoch = top.presence.h;
-      if (top.presence.s !== raw) { raw = top.presence.s; last = clean(unpack(raw)); onState(last); }
+      if (top.presence.s !== raw) { 
+        raw = top.presence.s; last = clean(unpack(raw));
+        const aqui = last.players.some(p => p.id === me.me);
+        if (sentei && !aqui && Array.isArray(raw.x) && raw.x.includes(me.me)) return leave(TIRADO);
+        sentei = sentei || aqui; onState(last);
+      }
       if (now - born > 9000 && !last.players.some(p => p.id === me.me)) leave('A mesa está cheia. Tente daqui a pouco.');
       return;
     }
@@ -313,10 +322,20 @@ function paint() {
   }
 }
 /* Quem está conectado: uma bola por pessoa. Você vem primeiro, depois quem falta, depois os prontos. */
+let tirando = null, gente = ''; // pessoa que quem criou está para tirar; última lista desenhada
+function tirar(id) { // dois toques, para não tirar ninguém sem querer
+  if (tirando === id) { tirando = null; net.send({ t: 'kick', id }); return paint(); }
+  tirando = id; paint();
+  setTimeout(() => { if (tirando === id) { tirando = null; paint(); } }, 6000);
+}
 function paintGente(people, running) {
   const done = p => running ? p.in : p.rd, n = people.filter(done).length;
   $('gente').textContent = running ? `${n} jogando, ${people.length} na mesa` : `${n} de ${people.length} ${people.length > 1 ? 'prontos' : 'pronto'}`;
   $('barra').firstElementChild.style.width = 100 * n / people.length + '%';
+  const dono = S.host === net.me && !running;
+  const key = JSON.stringify([net.me, S.host, running, tirando, people.map(p => [p.id, p.n, p.f, done(p), p.c.length > 0])]);
+  if (key === gente) return; // sem mudança, não refaz: um toque em andamento não se perde
+  gente = key;
   const rank = p => p.id === net.me ? 0 : done(p) ? 2 : 1;
   $('lista').replaceChildren(...people.slice().sort((a, b) => rank(a) - rank(b)).map(p => {
     const e = document.createElement('li'), ball = document.createElement('i'), name = document.createElement('span'), st = document.createElement('b');
@@ -325,6 +344,11 @@ function paintGente(people, running) {
     st.textContent = done(p) ? (running ? 'jogando' : 'pronto') : running ? 'próxima' : p.c.length ? 'não pronto' : 'sem cartela';
     if (done(p)) e.classList.add('ok'); if (p.id === net.me) e.classList.add('eu');
     e.append(ball, name, st);
+    if (dono && p.id !== net.me && !done(p)) {
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = tirando === p.id ? 'Confirmar' : 'Tirar';
+      x.className = tirando === p.id ? 'sim' : ''; x.setAttribute('aria-label', `${x.textContent}: tirar ${p.n} da mesa`);
+      x.onclick = () => tirar(p.id); e.append(x);
+    }
     if (p.id === S.host) { const d = document.createElement('small'); d.textContent = 'inicia'; e.classList.add('dono'); e.append(d); }
     return e;
   }));
@@ -381,11 +405,13 @@ function placePeople() { // a lista desce quando a zoeira ocupa mais linhas
   rows = Math.max(0, Math.min(6, Math.floor((r.call.h - top - 8) / step)));
 }
 let toastT;
-function toast(text) { const a = $('aviso'); a.textContent = text; a.classList.add('vai'); clearTimeout(toastT); toastT = setTimeout(() => a.classList.remove('vai'), 3200); }
+// fica = o aviso só some quando a pessoa tocar na tela
+function toast(text, fica) { const a = $('aviso'); a.textContent = text; a.classList.add('vai'); clearTimeout(toastT); toastT = fica ? null : setTimeout(() => a.classList.remove('vai'), 3200); }
+addEventListener('pointerdown', () => { if (toastT === null) $('aviso').classList.remove('vai'); });
 function leave(text) {
-  calar(); const n = net; net = null; S = null; myCards = []; done = 0; page = -1; shelf = ''; clearTimeout(endTimer);
+  calar(); const n = net; net = null; S = null; myCards = []; done = 0; page = -1; shelf = ''; gente = ''; tirando = null; clearTimeout(endTimer);
   if (n) try { n.close(); } catch {}
-  show('menu'); if (text) toast(text);
+  show('menu'); if (text) toast(text, true);
 }
 
 /* ---------- controles ---------- */

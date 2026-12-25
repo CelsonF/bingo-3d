@@ -6,7 +6,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { randomUUID } = require('node:crypto');
 const { WebSocketServer } = require('ws');
-const { Game, newCode } = require('./public/engine.js');
+const { Game, TIRADO, newCode } = require('./public/engine.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_ROOMS = 500;
@@ -81,6 +81,12 @@ function openRoom(code) {
     code,
     max: MAX_PLAYERS,
     open: code === HALL,
+    onKick(id) {
+      for (const [key, seat] of room.seats) if (seat.id === id) {
+        room.seats.delete(key);
+        if (seat.ws) { seat.ws.send(JSON.stringify({ t: 'error', text: TIRADO })); seat.ws.close(); }
+      }
+    },
     onChange() { // junta mudanças seguidas em um envio só
       if (room.flush) return;
       room.flush = setTimeout(() => {

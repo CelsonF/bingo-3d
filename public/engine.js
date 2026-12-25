@@ -10,6 +10,8 @@
   const SPEEDS = { calma: 6500, normal: 4500, rapida: 2800 };
   const POINTS = { quina: 50, bingo: 200 };
 
+  const TIRADO = 'Quem criou a mesa tirou você, porque faltava ficar pronto. Pode entrar de novo quando quiser.';
+
   const LINES = [];
   for (let i = 0; i < 5; i++) {
     LINES.push([0, 1, 2, 3, 4].map(c => i * 5 + c));
@@ -73,10 +75,11 @@
   const unpack = s => ({ ...s, players: (Array.isArray(s.players) ? s.players : []).filter(Array.isArray).map(([id, n, f, c, p, b, m]) => ({ id, n, f, c, p, off: b & 1, rd: b & 2, in: b & 4, m })) });
 
   class Game {
-    constructor({ code, onChange, saved, max = MAX_PLAYERS, open = false }) {
+    constructor({ code, onChange, onKick, saved, max = MAX_PLAYERS, open = false }) {
       this.max = max;
       this.open = open; // salão aberto, sem código
       this.onChange = onChange || (() => {});
+      this.onKick = onKick || (() => {}); // avisa quem foi tirado da mesa
       this.timers = new Set();
       this.past = new Map(); // pontos e cartelas de quem saiu e pode voltar
       Object.assign(this, {
@@ -161,6 +164,11 @@
       if (a.t === 'ready') { p.rd = !!a.v && p.c.length > 0; return this.changed(); }
       if (!this.idle || id !== this.host) return; // daqui para baixo, só quem criou a mesa
       if (a.t === 'start' && this.may()) return this.start();
+      if (a.t === 'kick') {
+        const out = this.get(a.id);
+        if (out && out !== p) { this.onKick(out.id); this.leave(out.id); }
+        return;
+      }
       if (a.t === 'speed' && Object.hasOwn(SPEEDS, a.v)) { this.speed = a.v; this.changed(); }
     }
     /* Quem inicia a partida não precisa apertar Pronto: basta ter cartela. */
@@ -226,5 +234,5 @@
     }
   }
 
-  return { Game, LETTERS, LINES, SPEEDS, POINTS, MAX_PLAYERS, MAX_CARDS, cardNo, cardsOf, missing, letterOf, cleanName, cleanFull, isCard, pack, unpack, newCode };
+  return { Game, TIRADO, LETTERS, LINES, SPEEDS, POINTS, MAX_PLAYERS, MAX_CARDS, cardNo, cardsOf, missing, letterOf, cleanName, cleanFull, isCard, pack, unpack, newCode };
 });

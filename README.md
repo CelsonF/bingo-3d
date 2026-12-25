@@ -38,6 +38,7 @@ Quem tiver o endereço entra no salão. Para um grupo restrito, use a sala fecha
 - Cada pessoa entra com nome e apelido, escolhe de 1 a 4 cartelas numeradas na banca e aperta "Estou pronto".
   Com pelo menos duas pessoas e todas prontas, quem criou a mesa inicia a partida. Só joga quem está online.
 - No salão aberto, quem chegou primeiro é quem inicia. Se essa pessoa sair, outra assume até ela voltar.
+- Quem criou a mesa pode tirar quem não ficou pronto: Tirar, depois Confirmar. A pessoa pode entrar de novo.
 - O nome e o apelido aparecem para quem está na mesma mesa.
 - Cartela 5x5 com centro livre. Primeiro vale a quina (linha, coluna ou diagonal, 50 pontos), depois a cartela cheia (200 pontos).
 - Leva quem gritar primeiro. Gritar à toa bloqueia o botão por 6 segundos.
