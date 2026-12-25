@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Bingo da Quermesse</title>
-<meta name="claude:search" content="Bingo online em 3D com clima de quermesse brasileira: gaiola de latão girando 75 bolas, cartelas 5x5 marcadas com feijões e fundo de chita vermelha. Cada pessoa entra com nome e apelido, escolhe sua cartela numerada na banca e aperta Pronto; quando todos estão prontos o sorteio começa. Tem salão aberto e também sala com código. Jogo multijogador de 75 bolas, valendo quina e cartela cheia.">
+<meta name="claude:search" content="Bingo online em 3D com clima de quermesse brasileira: gaiola de latão girando 75 bolas, cartelas 5x5 marcadas com feijões e fundo de chita vermelha. Cada pessoa entra com nome e apelido, escolhe sua cartela numerada na banca e aperta Pronto; quando todos estão prontos, quem criou a mesa inicia o sorteio. Tem salão aberto e também sala com código. Jogo multijogador de 75 bolas, valendo quina e cartela cheia.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -36,11 +36,13 @@
 </main>
 
 <main id="sala" class="papel">
-  <h2 id="salaNome">Salão aberto</h2>
-  <h3 id="gente">Conectados</h3>
-  <ul id="lista"></ul>
+  <div id="topo"><h2 id="salaNome">Salão aberto</h2><button id="copiar" class="claro">Convidar</button></div>
   <p id="convite"></p>
-  <button id="copiar" class="claro">Copiar convite</button>
+  <section id="mesa" aria-label="Quem está na mesa">
+    <h3 id="gente">Na mesa</h3>
+    <div id="barra" aria-hidden="true"><span></span></div>
+    <ul id="lista"></ul>
+  </section>
   <h3>Escolha sua cartela</h3>
   <p id="minhas" role="status"></p>
   <div id="banca"></div>

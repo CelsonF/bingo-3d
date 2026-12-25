@@ -73,11 +73,10 @@
   const unpack = s => ({ ...s, players: (Array.isArray(s.players) ? s.players : []).filter(Array.isArray).map(([id, n, f, c, p, b, m]) => ({ id, n, f, c, p, off: b & 1, rd: b & 2, in: b & 4, m })) });
 
   class Game {
-    constructor({ code, onChange, saved, max = MAX_PLAYERS, open = false, wait = 5000, limit = 30000 }) {
+    constructor({ code, onChange, saved, max = MAX_PLAYERS, open = false, limit = 30000 }) {
       this.max = max;
-      this.open = open; // no salão aberto, qualquer pessoa pode mudar as regras
-      this.wait = wait; // contagem depois que todos ficam prontos
-      this.limit = limit; // no salão aberto, prazo para os atrasados quando a maioria já está pronta
+      this.open = open; // no salão aberto, ninguém parado pode travar a mesa: vale o prazo abaixo
+      this.limit = limit;
       this.onChange = onChange || (() => {});
       this.timers = new Set();
       this.past = new Map(); // pontos e cartelas de quem saiu e pode voltar
@@ -85,7 +84,8 @@
         code, phase: 'lobby', round: 0, seed: newCode(), speed: 'normal', total: max * PER_SEAT,
         host: null, players: [], bag: [], drawn: [], prize: 'quina', wins: [], note: null, k: 0,
       }, saved);
-      this.go = this.late = null;
+      this.free = false; // já dá para iniciar sem os atrasados
+      this.late = this.pass = null; // prazos do salão: dos atrasados e de quem inicia
       if (this.phase === 'play') this.later(() => this.tick(), 2500);
     }
     /* Continua uma mesa a partir do que todos viam, quando quem sorteava foi embora. */
@@ -104,7 +104,7 @@
       for (const t of [...this.timers]) if (this.timers.has(t) && t.at <= Date.now() + 20) { this.drop(t); t.fn(); }
     }
     drop(t) { clearTimeout(t.h); this.timers.delete(t); }
-    stop() { this.timers.forEach(t => clearTimeout(t.h)); this.timers.clear(); this.go = this.late = null; }
+    stop() { this.timers.forEach(t => clearTimeout(t.h)); this.timers.clear(); this.late = this.pass = null; }
     get(id) { return this.players.find(p => p.id === id); }
     get idle() { return this.phase !== 'play'; }
     changed() { this.onChange(this.state()); }
@@ -126,7 +126,8 @@
         this.players.push(p);
       }
       const h = this.get(this.host);
-      if (!h || h.off) this.host = id;
+      if (!this.boss) this.boss = u; // quem criou a sala fechada volta a mandar nela quando retorna
+      if (!h || h.off || (!this.open && u && u === this.boss)) this.host = id;
       this.review();
       return p;
     }
@@ -161,25 +162,43 @@
         return this.review();
       }
       if (a.t === 'ready') { p.rd = !!a.v && p.c.length > 0; return this.review(); }
-      if (!this.idle || (id !== this.host && !this.open)) return;
+      if (!this.idle || id !== this.host) return; // daqui para baixo, só quem criou a mesa
+      if (a.t === 'start' && this.may()) return this.start();
       if (a.t === 'speed' && Object.hasOwn(SPEEDS, a.v)) { this.speed = a.v; this.changed(); }
     }
-    /* Confere os prontos. Todos prontos: contagem curta. No salão aberto, com a maioria pronta: prazo para os outros.
-       Os dois precisam de pelo menos duas pessoas prontas e param se alguém voltar atrás. */
+    /* Quem inicia a partida não precisa apertar Pronto: basta ter cartela. */
+    set(p) { return p.c.length > 0 && (p.rd || p.id === this.host); }
+    count() {
+      const here = this.players.filter(p => !p.off), n = here.filter(p => this.set(p)).length, can = this.idle && n > 1;
+      return { all: can && n === here.length, most: can && n * 2 > here.length };
+    }
+    /* Todos prontos, e pelo menos dois na mesa? No salão, depois do prazo, basta a maioria. */
+    may() { const { all, most } = this.count(); return all || (most && this.free); }
+    /* Prazos do salão: com a maioria pronta, os atrasados têm 30 segundos; depois, quem inicia tem mais 30
+       ou a vez passa para outra pessoa pronta. */
     review() {
-      const here = this.players.filter(p => !p.off), n = here.filter(p => p.rd && p.c.length).length;
-      const can = this.idle && n > 1, all = can && n === here.length, most = can && this.open && n * 2 > here.length;
-      for (const [key, on, ms] of [['go', all, this.wait], ['late', most, this.limit]]) {
-        if (on && !this[key]) this[key] = this.later(() => this.start(), ms);
+      const { most } = this.count();
+      if (!most) this.free = false;
+      const may = this.may();
+      for (const [key, on, fn] of [
+        ['late', this.open && most && !may, () => { this.free = true; this.review(); }],
+        ['pass', this.open && may, () => this.handOver()],
+      ]) {
+        if (on && !this[key]) this[key] = this.later(() => { this[key] = null; fn(); }, this.limit);
         if (!on && this[key]) { this.drop(this[key]); this[key] = null; }
       }
       this.changed();
     }
+    handOver() {
+      const old = this.get(this.host), next = this.players.find(p => !p.off && p !== old && p.rd && p.c.length);
+      if (next) { this.host = next.id; if (old) old.rd = false; this.free = true; }
+      this.review();
+    }
     /* Joga quem está pronto; os outros ficam para a próxima. */
     start() {
-      this.stop();
+      this.stop(); this.free = false;
       this.players = this.players.filter(p => !p.off);
-      this.players.forEach(p => { p.lock = 0; p.in = p.rd && p.c.length > 0; p.rd = false; });
+      this.players.forEach(p => { p.lock = 0; p.in = this.set(p); p.rd = false; });
       Object.assign(this, {
         phase: 'play', round: this.round + 1, drawn: [], prize: 'quina', wins: [], note: null,
         bag: shuffle(Array.from({ length: 75 }, (_, i) => i + 1), random),
@@ -220,13 +239,13 @@
     /* Tudo o que os jogadores podem ver. A ordem das próximas bolas fica de fora. */
     state() {
       const { code, phase, round, seed, speed, total, host, prize, note } = this;
-      const ends = [this.go, this.late].filter(Boolean).map(t => t.at - Date.now());
+      const t = this.late || this.pass;
       return {
-        code, phase, round, seed, speed, total, host, prize, note, open: this.open ? 1 : 0, go: ends.length ? Math.max(1, Math.min(...ends)) : 0, all: this.go ? 1 : 0, // milissegundos até começar
-       
+        code, phase, round, seed, speed, total, host, prize, note, open: this.open ? 1 : 0, 
+        ok: this.may() ? 1 : 0, all: this.count().all ? 1 : 0, ms: t ? Math.max(1, t.at - Date.now()) : 0, // ms que faltam no prazo
         drawn: this.drawn.slice(), wins: this.wins.slice(),
         players: this.players.map(p => ({
-          id: p.id, n: p.n, f: p.f, c: p.c.slice(), p: p.p, off: p.off ? 1 : 0, rd: p.rd ? 1 : 0, in: p.in ? 1 : 0,
+          id: p.id, n: p.n, f: p.f, c: p.c.slice(), p: p.p, off: p.off ? 1 : 0, rd: this.set(p) ? 1 : 0, in: p.in ? 1 : 0,
           m: phase === 'play' && p.in ? Math.min(...this.left(p)) : 0,
         })),
       };

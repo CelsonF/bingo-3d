@@ -32,8 +32,11 @@ input:not([type]),input[maxlength],select{width:100%;min-height:46px;border:2px 
 .dois input{margin-top:5px;font-weight:600}
 #sala{width:min(580px,50vw);padding-bottom:0}
 #sala>*{flex:none}
-#sala #lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));max-height:176px}
-#sala #lista li{justify-content:space-between}
+#topo{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#convite{font-size:14px;line-height:1.35}
+#mesa{position:sticky;top:-26px;z-index:1;display:grid;gap:8px;background:var(--papel);margin:0 -26px;padding:10px 26px;border-bottom:2px solid #ecd3a6}
+#barra{height:8px;border-radius:4px;background:#ecd3a6;overflow:hidden}
+#barra span{display:block;height:100%;width:0;border-radius:4px;background:var(--agua);transition:width .25s}
 #banca{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 #banca button{background:#fff;border:3px solid #d9b98a;border-radius:12px;padding:5px;display:grid;gap:4px;opacity:1}
 #banca strong{font:400 16px/1.1 var(--forma);color:var(--chita)}
@@ -58,12 +61,17 @@ form button{padding:8px 12px;font-size:15px}
 #codigo{text-transform:uppercase}
 
 ul,ol{list-style:none}
-#lista{display:flex;flex-wrap:wrap;gap:6px;max-height:170px;overflow:auto}
-#lista li{background:#fff;border-radius:10px;padding:5px 11px;font-size:15px;display:flex;gap:8px;max-width:100%}
-#lista span{overflow-wrap:anywhere}
-#lista b{font-size:13px;line-height:22px;color:var(--chita);background:#fde3e3;border-radius:6px;padding:0 7px;white-space:nowrap;align-self:start}
-#lista .ok b{background:var(--agua);color:#fff}
-#lista .eu,#placar .eu{background:var(--milho)}
+#lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:12px 4px;max-height:192px;overflow:auto;padding:4px 0}
+#lista li{position:relative;display:grid;justify-items:center;gap:1px;text-align:center}
+#lista i{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;font:400 22px/1 var(--forma);background:radial-gradient(circle,#fff 0 48%,#c9b18a 51%);opacity:.75}
+#lista .ok i{background:radial-gradient(circle,#fff 0 48%,var(--agua) 51%);opacity:1}
+#lista .ok::after{content:"";position:absolute;left:calc(50% + 10px);top:23px;width:18px;height:18px;border-radius:50%;border:2px solid var(--papel);background:var(--agua) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.5l2.6 2.6L11 4.4' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3C/svg%3E")}
+#lista span{font-size:14px;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lista .eu span{font-weight:900}
+#lista b{font-size:12px;line-height:1.2;color:var(--chita);white-space:nowrap}
+#lista .ok b{color:#06656a}
+#lista small{position:absolute;top:-3px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:800;line-height:1;background:var(--milho);border-radius:6px;padding:2px 6px}
+#placar .eu{background:var(--milho)}
 .par{display:grid;grid-template-columns:1fr 130px;gap:8px;align-items:center}
 #convite{overflow-wrap:anywhere}
 #placar li{display:flex;justify-content:space-between;gap:8px;padding:4px 9px;font-size:15px;border-radius:9px}
@@ -105,8 +113,9 @@ footer{position:fixed;inset:auto 0 0;height:74px;display:none;align-items:center
 @media (max-aspect-ratio:21/20){
   .papel{inset:auto 12px 12px;top:auto;transform:none;width:auto;max-width:560px;margin:auto;max-height:62%;padding:18px;gap:10px;box-shadow:none}
   #sala{width:auto;max-height:calc(100% - 68px);padding-bottom:0}
+  #mesa{top:-18px;margin:0 -18px;padding:8px 18px}
   #menu p{font-size:15px}
 }
-@media (max-width:520px){body:not([data-view=menu]) header strong{display:none}#fimCartela{width:140px}#fimCartela b{font-size:14px}header{padding:6px 8px;gap:6px}#canto #bola{font-size:26px;padding:6px 10px 4px}#apelido{font-size:13px}#perto li{font-size:13px;padding:2px 8px}#autoL{font-size:14px}}
-@media (max-height:500px){footer{height:54px;padding:3px 12px}#grito{min-height:44px}header{height:44px}.papel{padding:14px;gap:8px;max-height:calc(100% - 56px)}#bola{font-size:24px}#apelido{display:none}}
+@media (max-width:520px){#lista{display:flex}#lista li{flex:0 0 74px}body:not([data-view=menu]) header strong{display:none}#fimCartela{width:140px}#fimCartela b{font-size:14px}header{padding:6px 8px;gap:6px}#canto #bola{font-size:26px;padding:6px 10px 4px}#apelido{font-size:13px}#perto li{font-size:13px;padding:2px 8px}#autoL{font-size:14px}}
+@media (max-height:500px){#mesa{position:static;margin:0;padding:0 0 8px}#lista{display:flex}#lista li{flex:0 0 78px}#sala h2{font-size:24px}#copiar{min-height:38px}#pe{padding:6px 0 10px}#pronto{min-height:44px}footer{height:54px;padding:3px 12px}#grito{min-height:44px}header{height:44px}.papel{padding:14px;gap:8px;max-height:calc(100% - 56px)}#bola{font-size:24px}#apelido{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}#grito.vale{outline:4px solid #fff}}

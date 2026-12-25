@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const { Game, SPEEDS, LINES, POINTS, MAX_CARDS, cardNo, cardsOf, letterOf, cleanName, cleanFull, isCard, pack, unpack, newCode } = Bingo;
 const store = { get(k) { try { return localStorage.getItem('bingo.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('bingo.' + k, v); } catch {} } };
 let scene, net = null, online = null, S = null, view = 'menu', auto = store.get('auto') === '1', voz = store.get('voz') !== '0', lockUntil = 0, inviteText = '', lanUrls = [];
-let done = 0, goAt = 0, page = -1; // resultado já visto, fim da contagem, página da banca
+let done = 0, goAt = 0, page = -1; // resultado já visto, fim do prazo, página da banca
 
 /* ---------- som e voz ---------- */
 let ac;
@@ -180,7 +180,7 @@ function clean(s) {
   const num = n => Number(n) || 0, balls = Array.isArray(s.drawn) ? s.drawn.filter(n => Number.isInteger(n) && n > 0 && n < 76) : [];
   return {
     code: String(s.code || '').slice(0, 5), phase: ['lobby', 'play', 'end'].includes(s.phase) ? s.phase : 'lobby', round: num(s.round), seed: String(s.seed).slice(0, 20),
-    speed: Object.hasOwn(SPEEDS, s.speed) ? s.speed : 'normal', total: Math.min(1000, Math.max(6, num(s.total))), host: String(s.host), prize: s.prize === 'bingo' ? 'bingo' : 'quina', open: !!s.open, go: Math.min(60000, Math.max(0, num(s.go))), all: !!s.all,
+    speed: Object.hasOwn(SPEEDS, s.speed) ? s.speed : 'normal', total: Math.min(1000, Math.max(6, num(s.total))), host: String(s.host), prize: s.prize === 'bingo' ? 'bingo' : 'quina', open: !!s.open, ok: !!s.ok, all: !!s.all, ms: Math.min(60000, Math.max(0, num(s.ms))),
     drawn: [...new Set(balls)], note: s.note ? { k: num(s.note.k), id: String(s.note.id), n: cleanName(s.note.n) } : null,
     wins: (s.wins || []).slice(0, 2).map(w => ({ t: w.t === 'bingo' ? 'bingo' : 'quina', id: String(w.id), n: cleanName(w.n), card: num(w.card), no: num(w.no), ball: num(w.ball), at: num(w.at) })),
     players: (s.players || []).slice(0, 200).map(p => ({ id: String(p.id), n: cleanName(p.n), f: cleanFull(p.f), c: (Array.isArray(p.c) ? p.c : []).filter(isCard).slice(0, MAX_CARDS), p: num(p.p), off: !!p.off, rd: !!p.rd, in: !!p.in, m: num(p.m) })),
@@ -192,8 +192,9 @@ function onState(raw) {
   const me = S.players.find(p => p.id === net.me);
   if (!me) { S = old; return; }
   const fresh = !old || old.round !== S.round, playing = S.phase === 'play' && me.in;
-  if (S.go) goAt = Date.now() + S.go;
-  if (S.go && !(old && old.go && old.all === S.all)) tone([520, 660, 780], 0.12);
+  if (S.ms) goAt = Date.now() + S.ms;
+  if (S.ok && !(old && old.ok)) tone([520, 660, 780], 0.12);
+  if (old && old.host !== S.host && S.host === net.me && S.phase !== 'play') toast('Agora é você quem inicia a partida.');
   if (old && old.phase !== 'play' && S.phase === 'play' && !me.in) toast('A rodada começou sem você. Fique pronto para a próxima.');
   if (playing && (fresh || view !== 'play')) {
     clearTimeout(endTimer);
@@ -262,7 +263,6 @@ function show(v) {
   $('sair').hidden = v === 'menu'; if (v === 'menu') $('chip').hidden = true;
 }
 const li = (text, mine, extra) => { const e = document.createElement('li'); const a = document.createElement('span'); a.textContent = text; e.append(a); if (extra != null) { const b = document.createElement('b'); b.textContent = extra; e.append(b); } if (mine) e.classList.add('eu'); return e; };
-const canRun = () => S.open || S.host === net.me;
 function paint() {
   if (!S) return;
   const hall = S.open, people = S.players.filter(p => !p.off);
@@ -280,28 +280,30 @@ function paint() {
       inviteText = hall ? 'Vem jogar bingo comigo! Abra a página e toque em Entrar no salão.' : `Vem jogar bingo comigo! O código da sala é ${S.code}.`;
       $('convite').textContent = hall ? 'Quem abrir esta página e tocar em Entrar no salão cai nesta mesa.' : `Passe o código ${S.code} para quem você quer na mesa.`;
     }
-    $('gente').textContent = `Conectados: ${people.length}` + (S.phase === 'play' ? '' : `, prontos: ${people.filter(p => p.rd).length}`);
-    const running = S.phase === 'play';
-    const rank = p => p.id === net.me ? 0 : p.rd ? 2 : 1; // você, depois quem falta, depois os prontos
-    $('lista').replaceChildren(...people.slice().sort((a, b) => rank(a) - rank(b)).map(p => {
-      const e = li(p.f && p.f !== p.n ? `${p.n} (${p.f})` : p.n, p.id === net.me, running && p.in ? 'jogando' : p.rd ? 'pronto' : 'não pronto');
-      if (p.rd || (running && p.in)) e.classList.add('ok'); return e;
-    }));
-    $('regras').hidden = running || !canRun();
+    const running = S.phase === 'play', dono = S.host === net.me, boss = S.players.find(p => p.id === S.host);
+    paintGente(people, running);
+    $('regras').hidden = running || !dono;
     if (document.activeElement !== $('ritmo')) $('ritmo').value = S.speed;
     paintBanca(eu);
-    const b = $('pronto'), late = people.filter(p => !p.rd);
-    b.disabled = !eu.c.length; b.classList.toggle('sim', eu.rd); b.setAttribute('aria-pressed', eu.rd);
-    b.textContent = eu.rd ? 'Pronto! Tocar desfaz' : 'Estou pronto';
+    const b = $('pronto'), late = people.filter(p => !p.rd), tem = eu.c.length > 0;
+    b.dataset.faz = dono ? 'start' : 'ready';
+    b.disabled = dono ? running || !S.ok : !tem;
+    b.classList.toggle('sim', !dono && eu.rd);
+    if (dono) b.removeAttribute('aria-pressed'); else b.setAttribute('aria-pressed', eu.rd);
+    b.textContent = dono ? 'Iniciar partida' : eu.rd ? 'Pronto! Tocar desfaz' : 'Estou pronto';
     const secs = Math.max(1, Math.ceil((goAt - Date.now()) / 1000));
-    const names = late.slice(0, 3).map(p => p.n).join(', ') + (late.length > 3 ? ` e mais ${late.length - 3}` : '');
-    $('espera').textContent = S.go && S.all ? `Todo mundo pronto! Começa em ${secs}…`
-      : S.go ? `Começa em ${secs} s. ` + (eu.rd ? `Quem não estiver pronto fica para a próxima: ${names}.` : eu.c.length ? 'Aperte "Estou pronto" para jogar esta rodada.' : 'Escolha uma cartela e aperte "Estou pronto".')
-      : running ? 'Tem rodada em andamento. Escolha sua cartela e entre na próxima.'
-      : !eu.c.length ? 'Escolha uma cartela para poder ficar pronto.'
-      : !eu.rd ? 'O bingo começa quando todo mundo estiver pronto.'
-      : people.length < 2 ? 'Você está pronto, mas só tem você na mesa. Precisa de mais uma pessoa pronta: mande o convite.'
-      : `Prontos: ${people.length - late.length} de ${people.length}. Falta ${names}.`;
+    const names = late.slice(0, 3).map(p => p.id === net.me ? 'você' : p.n).join(', ') + (late.length > 3 ? ` e mais ${late.length - 3}` : '');
+    $('espera').textContent = running ? 'Tem rodada em andamento. Escolha sua cartela e entre na próxima.'
+      : people.length < 2 ? 'Só tem você na mesa. Convide mais gente para poder iniciar.'
+      : dono ? (S.all ? 'Todo mundo pronto. Pode iniciar!'
+        : S.ok ? `Pode iniciar. Fica para a próxima: ${names}.`
+        : !tem ? 'Escolha sua cartela. Você inicia quando todos estiverem prontos.'
+        : `Falta ficar pronto: ${names}.` + (S.ms ? ` Em ${secs} s você pode iniciar assim mesmo.` : ''))
+        + (S.ok && S.ms ? ` Em ${secs} s a vez de iniciar passa para outra pessoa.` : '')
+      : !tem ? 'Escolha sua cartela e aperte "Estou pronto".'
+      : !eu.rd ? 'Aperte "Estou pronto" para jogar.' + (S.ok ? ' A partida já pode começar sem você.' : S.ms ? ` Em ${secs} s ela pode começar sem você.` : '')
+      : S.ok ? `Tudo certo! Esperando ${boss ? boss.n : 'quem criou a mesa'} iniciar.`
+      : `Falta ficar pronto: ${names}.`;
   }
   if (view === 'fim') {
     const w = S.wins.find(x => x.t === 'bingo'), q = S.wins.find(x => x.t === 'quina');
@@ -313,6 +315,23 @@ function paint() {
     $('placar').replaceChildren(...people.sort((a, b) => b.p - a.p).filter((p, i) => i < 5 || p.id === net.me).map(p => li(p.n, p.id === net.me, String(p.p))));
     $('fimEspera').textContent = 'Você volta para a mesa com a mesma cartela e pode trocar.';
   }
+}
+/* Quem está conectado: uma bola por pessoa. Você vem primeiro, depois quem falta, depois os prontos. */
+function paintGente(people, running) {
+  const done = p => running ? p.in : p.rd, n = people.filter(done).length;
+  $('gente').textContent = running ? `${n} jogando, ${people.length} na mesa` : `${n} de ${people.length} ${people.length > 1 ? 'prontos' : 'pronto'}`;
+  $('barra').firstElementChild.style.width = 100 * n / people.length + '%';
+  const rank = p => p.id === net.me ? 0 : done(p) ? 2 : 1;
+  $('lista').replaceChildren(...people.slice().sort((a, b) => rank(a) - rank(b)).map(p => {
+    const e = document.createElement('li'), ball = document.createElement('i'), name = document.createElement('span'), st = document.createElement('b');
+    ball.textContent = [...p.n][0].toUpperCase(); ball.setAttribute('aria-hidden', 'true');
+    name.textContent = p.id === net.me ? 'Você' : p.n; e.title = p.f && p.f !== p.n ? `${p.n} (${p.f})` : p.n;
+    st.textContent = done(p) ? (running ? 'jogando' : 'pronto') : running ? 'próxima' : p.c.length ? 'não pronto' : 'sem cartela';
+    if (done(p)) e.classList.add('ok'); if (p.id === net.me) e.classList.add('eu');
+    e.append(ball, name, st);
+    if (p.id === S.host) { const d = document.createElement('small'); d.textContent = 'inicia'; e.classList.add('dono'); e.append(d); }
+    return e;
+  }));
 }
 /* A banca: seis cartelas por vez. Os botões só são refeitos quando a página muda, para não perder o toque. */
 let shelf = '';
@@ -396,11 +415,14 @@ $('fechada').onsubmit = e => {
   if (!/^[A-Z0-9]{5}$/.test(code)) return toast('O código tem 5 letras ou números.');
   enter(code, code === 'SALAO');
 };
-$('pronto').onclick = () => { const eu = S && S.players.find(p => p.id === net.me); if (eu) { tone([520, 700], 0.06); net.send({ t: 'ready', v: !eu.rd }); } };
+$('pronto').onclick = e => {
+  const eu = S && S.players.find(p => p.id === net.me); if (!eu) return;
+  tone([520, 700], 0.06); net.send(e.currentTarget.dataset.faz === 'start' ? { t: 'start' } : { t: 'ready', v: !eu.rd });
+};
 $('denovo').onclick = () => { if (!S) return; done = S.round; show('sala'); paint(); };
 const turn = d => { if (!S) return; const all = Math.ceil(S.total / 6); page = (page + d + all) % all; paint(); };
 $('antes').onclick = () => turn(-1); $('depois').onclick = () => turn(1);
-setInterval(() => { if (S && S.go && view === 'sala') paint(); }, 250);
+setInterval(() => { if (S && S.ms && view === 'sala') paint(); }, 250);
 $('ritmo').onchange = e => { net.send({ t: 'speed', v: e.target.value }); e.target.blur(); };
 $('copiar').onclick = async () => { try { await navigator.clipboard.writeText(inviteText); toast('Convite copiado.'); } catch { toast(inviteText); } };
 $('sair').onclick = () => leave();
