@@ -143,3 +143,23 @@ test('só quem criou tira alguém, fora da rodada; a pessoa pode voltar', () => 
   assert.equal(g.phase, 'play'); assert.ok(g.get('b'), 'no meio da rodada, ninguém é tirado');
   g.stop();
 });
+
+test('tipo de jogo limita as cartelas por pessoa e só quem criou muda', () => {
+  const g = new Game({ code: 'X', per: 2 });
+  g.join('a', ana); g.join('b', bia);
+  for (const n of [1, 2, 3]) pick(g, 'a', n);
+  assert.deepEqual(g.get('a').c, [1, 2]);
+  pick(g, 'a', 1, false); pick(g, 'a', 3);
+  assert.deepEqual(g.get('a').c, [2, 3], 'desmarcar abre lugar para outra');
+  pick(g, 'b', 4); pick(g, 'b', 5); ready(g, 'b');
+  g.act('b', { t: 'per', v: 4 }); assert.equal(g.per, 2, 'quem não criou não muda');
+  for (const v of [0, 5, '3', null, 1.5]) g.act('a', { t: 'per', v });
+  assert.equal(g.per, 2);
+  g.act('a', { t: 'per', v: 1 });
+  assert.deepEqual([g.get('a').c, g.get('b').c, g.get('b').rd], [[2], [4], false]);
+  pick(g, 'a', 4); assert.deepEqual(g.get('a').c, [2], 'cartela de outra pessoa não troca');
+  pick(g, 'a', 9); assert.deepEqual(g.get('a').c, [9], 'com uma só, escolher outra troca');
+  assert.equal(g.state().per, 1);
+  assert.equal(new Game({ code: 'Y', per: 99 }).per, 4);
+  g.stop();
+});

@@ -7,7 +7,7 @@
   const MAX_PLAYERS = 20;
   const MAX_CARDS = 4;
   const PER_SEAT = 5; // cartelas numeradas na banca para cada lugar da mesa; cada uma só pode ter um dono
-  const SPEEDS = { calma: 6500, normal: 4500, rapida: 2800 };
+  const SPEEDS = { calma: 13000, normal: 10000, rapida: 7000 };
   const POINTS = { quina: 50, bingo: 200 };
 
   const TIRADO = 'Quem criou a mesa tirou você, porque faltava ficar pronto. Pode entrar de novo quando quiser.';
@@ -69,13 +69,14 @@
   const tidy = (s, max) => String(s == null ? '' : s).replace(/[\p{C}<>]/gu, '').trim().slice(0, max);
   const cleanName = s => tidy(s, 14) || 'Visitante';
   const cleanFull = s => tidy(s, 24);
+  const isPer = n => Number.isInteger(n) && n > 0 && n <= MAX_CARDS; // tipo de jogo: cartelas por pessoa
   const isCard = n => Number.isInteger(n) && n > 0 && n <= 1000;
   /* Forma curta do estado, para caber na mensagem que cada página transmite. */
   const pack = s => ({ ...s, players: s.players.map(p => [p.id, p.n, p.f, p.c, p.p, (p.off && 1) | (p.rd && 2) | (p.in && 4), p.m]) });
   const unpack = s => ({ ...s, players: (Array.isArray(s.players) ? s.players : []).filter(Array.isArray).map(([id, n, f, c, p, b, m]) => ({ id, n, f, c, p, off: b & 1, rd: b & 2, in: b & 4, m })) });
 
   class Game {
-    constructor({ code, onChange, onKick, saved, max = MAX_PLAYERS, open = false }) {
+    constructor({ code, onChange, onKick, saved, max = MAX_PLAYERS, open = false, per = MAX_CARDS }) {
       this.max = max;
       this.open = open; // salão aberto, sem código
       this.onChange = onChange || (() => {});
@@ -83,7 +84,7 @@
       this.timers = new Set();
       this.past = new Map(); // pontos e cartelas de quem saiu e pode voltar
       Object.assign(this, {
-        code, phase: 'lobby', round: 0, seed: newCode(), speed: 'normal', total: max * PER_SEAT,
+        code, phase: 'lobby', round: 0, seed: newCode(), speed: 'normal', per: isPer(per) ? per : MAX_CARDS, total: max * PER_SEAT,
         host: null, players: [], bag: [], drawn: [], prize: 'quina', wins: [], note: null, k: 0,
       }, saved);
       if (this.phase === 'play') this.later(() => this.tick(), 2500);
@@ -122,7 +123,7 @@
       } else {
         if (this.players.length >= this.max) return null;
         const old = (u && this.past.get(u)) || { p: 0, c: [] };
-        p = { id, n, f, u, c: old.c.filter(c => !this.owner(c)), p: old.p, off: false, rd: false, in: false, lock: 0 };
+        p = { id, n, f, u, c: old.c.filter(c => !this.owner(c)).slice(0, this.per), p: old.p, off: false, rd: false, in: false, lock: 0 };
         this.players.push(p);
       }
       const h = this.get(this.host);
@@ -157,7 +158,9 @@
       if (!this.idle && p.in) return;
       if (a.t === 'pick' && isCard(a.c) && a.c <= this.total) {
         if (!a.on) p.c = p.c.filter(c => c !== a.c);
-        else if (p.c.length < MAX_CARDS && !this.owner(a.c)) p.c.push(a.c);
+        else if (this.owner(a.c)) return;
+        else if (this.per === 1) p.c = [a.c]; // com uma só, escolher outra é trocar
+        else if (p.c.length < this.per) p.c.push(a.c);
         p.rd = false;
         return this.changed();
       }
@@ -168,6 +171,11 @@
         const out = this.get(a.id);
         if (out && out !== p) { this.onKick(out.id); this.leave(out.id); }
         return;
+      }
+      if (a.t === 'per' && isPer(a.v) && a.v !== this.per) {
+        this.per = a.v;
+        this.players.forEach(x => { if (x.c.length > a.v) { x.c = x.c.slice(0, a.v); x.rd = false; } }); // quem perdeu cartela confere de novo
+        return this.changed();
       }
       if (a.t === 'speed' && Object.hasOwn(SPEEDS, a.v)) { this.speed = a.v; this.changed(); }
     }
@@ -186,7 +194,7 @@
         phase: 'play', round: this.round + 1, drawn: [], prize: 'quina', wins: [], note: null,
         bag: shuffle(Array.from({ length: 75 }, (_, i) => i + 1), random),
       });
-      this.later(() => this.tick(), 5500);
+      this.later(() => this.tick(), 8000);
       this.changed();
     }
     end() { this.stop(); this.phase = 'end'; this.changed(); }
@@ -194,7 +202,7 @@
       if (this.phase !== 'play') return;
       if (!this.bag.length) return this.end();
       this.drawn.push(this.bag.pop());
-      this.later(() => this.tick(), this.bag.length ? SPEEDS[this.speed] : 15000);
+      this.later(() => this.tick(), this.bag.length ? SPEEDS[this.speed] : 20000);
       this.changed();
     }
     left(p) {
@@ -216,14 +224,14 @@
       if (t === 'bingo') return this.end();
       this.stop();
       this.prize = 'bingo';
-      this.later(() => this.tick(), 8000);
+      this.later(() => this.tick(), 12000);
       this.changed();
     }
     /* Tudo o que os jogadores podem ver. A ordem das próximas bolas fica de fora. */
     state() {
-      const { code, phase, round, seed, speed, total, host, prize, note } = this;
+      const { code, phase, round, seed, speed, per, total, host, prize, note } = this;
       return {
-        code, phase, round, seed, speed, total, host, prize, note, open: this.open ? 1 : 0,
+        code, phase, round, seed, speed, per, total, host, prize, note, open: this.open ? 1 : 0,
         ok: this.may() ? 1 : 0, // já pode iniciar
         drawn: this.drawn.slice(), wins: this.wins.slice(),
         players: this.players.map(p => ({
@@ -234,5 +242,5 @@
     }
   }
 
-  return { Game, TIRADO, LETTERS, LINES, SPEEDS, POINTS, MAX_PLAYERS, MAX_CARDS, cardNo, cardsOf, missing, letterOf, cleanName, cleanFull, isCard, pack, unpack, newCode };
+  return { Game, TIRADO, LETTERS, LINES, SPEEDS, POINTS, MAX_PLAYERS, MAX_CARDS, cardNo, cardsOf, missing, letterOf, cleanName, cleanFull, isCard, isPer, pack, unpack, newCode };
 });

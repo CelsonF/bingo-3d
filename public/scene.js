@@ -1,4 +1,4 @@
-/* A cena 3D da quermesse: gaiola giratória, tabuleiro, cartelas e feijões.
+/* A cena 3D do salão: globo com manivela, tabuleiro, cartelas e fichas.
    Uso: const scene = await makeScene(canvas, { onCell }); depois scene.setMode / setCards / setDrawn / mark... */
 async function makeScene(canvas, { onCell }) {
   const T = THREE;
@@ -16,7 +16,7 @@ async function makeScene(canvas, { onCell }) {
   const camera = new T.PerspectiveCamera(35, 1, 0.1, 60);
 
   /* ---------- luz ---------- */
-  scene.add(new T.HemisphereLight('#fff6e0', '#c98a4a', 1.5));
+  scene.add(new T.HemisphereLight('#fff6e8', '#5c7f78', 1.5));
   const sun = new T.DirectionalLight('#fff1d6', 2.3);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -26,18 +26,19 @@ async function makeScene(canvas, { onCell }) {
   scene.add(sun, sun.target);
   { // reflexos para o latão e as bolas
     const env = new T.Scene();
-    env.background = new T.Color('#8a4a2a');
+    env.background = new T.Color('#41505a');
     const lamp = (c, x, y, z, w, h) => {
       const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide }));
       m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m);
     };
-    lamp('#ffffff', -5, 6, 4, 5, 4); lamp('#ffe9b0', 6, 3, 3, 3, 5); lamp('#ff8a5a', 0, -6, 0, 12, 12); lamp('#fff', 0, 2, 8, 6, 2);
+    lamp('#ffffff', -5, 6, 4, 5, 4); lamp('#ffe9b0', 6, 3, 3, 3, 5); lamp('#5f8f78', 0, -6, 0, 12, 12); lamp('#fff', 0, 2, 8, 6, 2);
     const pm = new T.PMREMGenerator(R);
     scene.environment = pm.fromScene(env, 0.03).texture;
   }
   const std = (color, o) => new T.MeshStandardMaterial(Object.assign({ color, roughness: 0.55, envMapIntensity: 0.35 }, o));
   const brass = std('#e0a52e', { metalness: 0.9, roughness: 0.28, envMapIntensity: 1.3 });
-  const wood = std('#8a4a22', { roughness: 0.6 });
+  const wood = std('#6b3a1e', { roughness: 0.5 });
+  const steel = std('#d5dbe0', { metalness: 0.95, roughness: 0.25, envMapIntensity: 1.3 });
   const mesh = (geo, mat, x = 0, y = 0, z = 0, shadow = true) => {
     const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; return m;
   };
@@ -49,40 +50,20 @@ async function makeScene(canvas, { onCell }) {
     return t;
   }
 
-  /* ---------- pano de chita no fundo ---------- */
-  function flower(g, x, y, r, petal, petal2, heart, turn) {
-    g.save(); g.translate(x, y); g.rotate(turn);
-    for (const [k, col, n] of [[1, petal, 8], [0.66, petal2, 8]]) {
-      g.fillStyle = col;
-      for (let i = 0; i < n; i++) {
-        g.save(); g.rotate((i + (k < 1 ? 0.5 : 0)) * Math.PI * 2 / n);
-        g.beginPath(); g.ellipse(0, -r * 0.6 * k, r * 0.25 * k, r * 0.42 * k, 0, 0, 7); g.fill(); g.restore();
-      }
-    }
-    g.fillStyle = heart; g.beginPath(); g.arc(0, 0, r * 0.2, 0, 7); g.fill();
-    g.fillStyle = '#8c0f22';
-    for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(Math.cos(i * 0.9) * r * 0.11, Math.sin(i * 0.9) * r * 0.11, r * 0.022, 0, 7); g.fill(); }
-    g.restore();
+  /* ---------- cortina de veludo no fundo ---------- */
+  function star(g, x, y, r, color) {
+    g.fillStyle = color; g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+    g.closePath(); g.fill();
   }
-  const chita = paint(1024, 1024, g => {
-    g.fillStyle = '#c4122e'; g.fillRect(0, 0, 1024, 1024);
-    const wrap = (x, y, r, fn) => { for (const dx of [-1024, 0, 1024]) for (const dy of [-1024, 0, 1024]) if (x + dx > -r && x + dx < 1024 + r && y + dy > -r && y + dy < 1024 + r) fn(x + dx, y + dy); };
-    const leaf = (x, y, a, l) => wrap(x, y, l, (X, Y) => {
-      g.save(); g.translate(X, Y); g.rotate(a); g.fillStyle = '#0f7a55';
-      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * 0.3, -l * 0.5, 0, -l); g.quadraticCurveTo(-l * 0.3, -l * 0.5, 0, 0); g.fill();
-      g.strokeStyle = '#3aa77c'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -8); g.lineTo(0, -l * 0.85); g.stroke(); g.restore();
-    });
-    const F = [[240, 250, 205, '#ffc21a', '#ff8a00', '#fff3c9', 0.2], [760, 190, 150, '#ff7fae', '#fff', '#ffc21a', 0.5], [640, 640, 215, '#fff4e2', '#ff9dbd', '#ffc21a', 0], [140, 760, 160, '#ff7fae', '#e2347a', '#fff3c9', 0.3], [960, 900, 140, '#ffc21a', '#fff', '#ff8a00', 0.1]];
-    for (const [x, y, r, , , , t] of F) for (let i = 0; i < 5; i++) { const a = t + i * 1.256; leaf(x + Math.sin(a) * r * 0.7, y - Math.cos(a) * r * 0.7, a, r * 0.75); }
-    for (const [x, y, r, a, b, c, t] of F) wrap(x, y, r, (X, Y) => flower(g, X, Y, r, a, b, c, t));
-    for (const [x, y] of [[470, 60], [450, 430], [980, 480], [380, 960], [30, 480], [880, 400]]) wrap(x, y, 40, (X, Y) => flower(g, X, Y, 40, '#19b5b0', '#fff', '#ffc21a', x));
+  const velvet = paint(16, 512, g => {
+    const f = g.createLinearGradient(0, 0, 0, 512); f.addColorStop(0, '#0b3242'); f.addColorStop(0.55, '#17607a'); f.addColorStop(1, '#0d3b4e');
+    g.fillStyle = f; g.fillRect(0, 0, 16, 512);
   });
-  chita.wrapS = chita.wrapT = T.RepeatWrapping;
-  const cloth = new T.Mesh(new T.PlaneGeometry(44, 26, 120, 1), new T.MeshStandardMaterial({ map: chita, roughness: 1, envMapIntensity: 0.1, color: '#c9b3b3' }));
-  chita.repeat.set(5.2, 3.07);
+  const cloth = new T.Mesh(new T.PlaneGeometry(44, 26, 440, 1), new T.MeshStandardMaterial({ map: velvet, roughness: 0.8, envMapIntensity: 0.12 }));
   { // pregas do pano
     const p = cloth.geometry.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 2.1) * 0.28 + Math.sin(p.getX(i) * 0.83 + 1) * 0.35);
+    for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 4.6 + Math.sin(p.getX(i) * 0.9) * 1.3) * 0.3 + Math.sin(p.getX(i) * 0.83 + 1) * 0.3);
     cloth.geometry.computeVertexNormals();
   }
   cloth.position.z = -26;
@@ -90,49 +71,68 @@ async function makeScene(canvas, { onCell }) {
 
   /* ---------- mesa ---------- */
   const table = new T.Group();
-  const top = new T.Mesh(new T.PlaneGeometry(60, 23), std('#f2a900', { roughness: 0.9, envMapIntensity: 0.15 }));
+  const top = new T.Mesh(new T.PlaneGeometry(60, 23), std('#1f7a55', { roughness: 0.95, envMapIntensity: 0.1 }));
   top.rotation.x = -Math.PI / 2; top.position.z = -12.5; top.receiveShadow = true;
-  const lace = new T.InstancedMesh(new T.CircleGeometry(0.42, 20), std('#fff8ea', { roughness: 0.95 }), 80);
-  for (let i = 0; i < 80; i++) lace.setMatrixAt(i, new T.Matrix4().makeRotationX(-Math.PI / 2).setPosition((i - 40) * 0.72, 0.004, -23.9));
+  const lace = new T.Mesh(new T.PlaneGeometry(60, 0.55), std('#6b3a1e', { roughness: 0.5 })); // borda de madeira
+  lace.position.set(0, 0.2, -23.9);
   table.add(top, lace);
   scene.add(table);
   // pano e mesa são só cenário: pintados antes, nunca escondem cartelas nem tabuleiro
   [cloth, top, lace].forEach((o, i) => { o.renderOrder = i - 3; o.material.depthWrite = false; });
 
-  /* ---------- bandeirinhas ---------- */
+  /* ---------- varal de lâmpadas ---------- */
   const FLAGS = 34;
-  const flagShape = new T.Shape([[-0.5, 0], [0.5, 0], [0.5, -1.25], [0, -0.85], [-0.5, -1.25]].map(p => new T.Vector2(...p)));
-  const flags = new T.InstancedMesh(new T.ShapeGeometry(flagShape), new T.MeshLambertMaterial({ side: T.DoubleSide }), FLAGS);
-  ['#ffc21a', '#19a7a5', '#ffffff', '#ff6fa5', '#2b57c9'].forEach((c, k, all) => { for (let i = k; i < FLAGS; i += all.length) flags.setColorAt(i, new T.Color(c)); });
+  const flags = new T.InstancedMesh(new T.SphereGeometry(0.42, 16, 12), new T.MeshBasicMaterial(), FLAGS);
+  const warm = new T.Color('#ffd98a'), dim = new T.Color('#c98a35'), tint = new T.Color();
+  for (let i = 0; i < FLAGS; i++) flags.setColorAt(i, warm);
   flags.frustumCulled = false;
-  const cord = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: '#fff3d6' }));
+  const cord = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: '#06202b' }));
   cord.frustumCulled = false;
   scene.add(flags, cord);
 
-  /* ---------- gaiola ---------- */
-  const globe = new T.Group(); // cabe em 3.1 x 3.0, centrado na origem
-  const cage = new T.Group(); cage.position.y = 0.38;
-  const CY = 0.38;
-  for (let i = 0; i < 9; i++) { const m = mesh(new T.TorusGeometry(1, 0.012, 6, 72), brass); m.rotation.x = i * Math.PI / 9; cage.add(m); }
-  for (const x of [-0.9, -0.62, -0.32, 0, 0.32, 0.62, 0.9]) { const m = mesh(new T.TorusGeometry(Math.sqrt(1 - x * x), x ? 0.01 : 0.022, 6, 72), brass, x); m.rotation.y = Math.PI / 2; cage.add(m); }
-  for (const s of [-1, 1]) cage.add(mesh(new T.SphereGeometry(0.09, 20, 14), brass, s));
+  /* ---------- globo: a esfera de arame gira na manivela; um copinho de latão pega uma bola por vez,
+     a portinhola abre embaixo e a bola rola pelo trilho até o batente ---------- */
+  const globe = new T.Group(); // cabe em 3.35 x 2.95, centrado na origem
+  const CY = 0.42;
+  const cage = new T.Group(); cage.position.y = CY;
+  const ring = (r, w, mat) => mesh(new T.TorusGeometry(r, w, 6, 80), mat);
+  for (let i = 0; i < 12; i++) { const m = ring(1, 0.0095, brass); m.rotation.x = (i + 0.5) * Math.PI / 12; cage.add(m); }
+  for (const x of [-0.94, -0.8, -0.6, -0.38, 0.38, 0.6, 0.8, 0.94]) { const m = ring(Math.sqrt(1 - x * x), 0.0085, brass); m.position.x = x; m.rotation.y = Math.PI / 2; cage.add(m); }
+  for (const x of [-0.17, 0.17]) { const m = ring(Math.sqrt(1 - x * x) + 0.004, 0.02, brass); m.position.x = x; m.rotation.y = Math.PI / 2; cage.add(m); } // cintas que seguram o copinho
+  for (const s of [-1, 1]) cage.add(mesh(new T.CylinderGeometry(0.17, 0.2, 0.05, 28), brass, s * 0.985).rotateZ(Math.PI / 2), mesh(new T.CylinderGeometry(0.05, 0.05, 0.34, 16), steel, s * 1.14).rotateZ(Math.PI / 2));
+  const cup = new T.Group(); cup.position.y = -1; cage.add(cup);
+  const brassIn = brass.clone(); brassIn.side = T.DoubleSide;
+  cup.add(mesh(new T.CylinderGeometry(0.175, 0.175, 0.24, 28, 1, true), brassIn, 0, -0.06), ring(0.175, 0.018, brass).translateY(0.06).rotateX(Math.PI / 2), ring(0.175, 0.018, brass).translateY(-0.18).rotateX(Math.PI / 2));
+  const flap = new T.Group(); flap.position.set(0, -0.185, -0.18);
+  flap.add(mesh(new T.CylinderGeometry(0.18, 0.18, 0.022, 28), steel, 0, 0, 0.18), mesh(new T.CylinderGeometry(0.022, 0.022, 0.2, 10), steel).rotateZ(Math.PI / 2));
+  cup.add(flap);
+  const counter = mesh(new T.SphereGeometry(0.1, 20, 14), brass, 0, 1); cage.add(counter); // contrapeso do copinho
   { // manivela
-    const axle = mesh(new T.CylinderGeometry(0.035, 0.035, 0.5, 12), brass, 1.2); axle.rotation.z = Math.PI / 2;
-    cage.add(axle, mesh(new T.BoxGeometry(0.05, 0.42, 0.07), brass, 1.42, -0.19));
-    const grip = mesh(new T.CapsuleGeometry(0.06, 0.16, 6, 14), std('#0a8f94', { roughness: 0.35 }), 1.53, -0.38); grip.rotation.z = Math.PI / 2;
-    cage.add(grip);
+    const arm = mesh(new T.CapsuleGeometry(0.035, 0.46, 6, 12), steel, 1.36, -0.23);
+    const grip = mesh(new T.CapsuleGeometry(0.068, 0.17, 8, 18), std('#c8281e', { roughness: 0.3 }), 1.5, -0.46); grip.rotation.z = Math.PI / 2;
+    cage.add(mesh(new T.SphereGeometry(0.075, 18, 12), brass, 1.34), arm, grip);
   }
   globe.add(cage);
-  for (const s of [-1, 1]) for (const z of [-1, 1]) {
-    const leg = mesh(new T.CylinderGeometry(0.05, 0.07, 1.82, 12), wood, s * 1.16, -0.48, z * 0.27); leg.rotation.x = -z * 0.31; globe.add(leg);
+  const BASE = -1.4;
+  globe.add(mesh(new T.BoxGeometry(2.75, 0.1, 1.5), wood, 0, BASE + 0.05, 0.14));
+  const tube = (pts, r, mat) => mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p)), false, 'catmullrom', 0.2), 48, r, 10), mat);
+  for (const s of [-1, 1]) { // suportes em A, de tubo
+    globe.add(tube([[s * 1.17, BASE + 0.1, 0.5], [s * 1.17, CY - 0.25, 0.12], [s * 1.17, CY, 0], [s * 1.17, CY - 0.25, -0.12], [s * 1.17, BASE + 0.1, -0.5]], 0.038, steel));
+    globe.add(mesh(new T.CylinderGeometry(0.105, 0.105, 0.1, 24), brass, s * 1.17, CY).rotateZ(Math.PI / 2));
+    for (const z of [-0.5, 0.5]) globe.add(mesh(new T.CylinderGeometry(0.075, 0.085, 0.05, 18), brass, s * 1.17, BASE + 0.12, z));
   }
-  for (const s of [-1, 1]) { globe.add(mesh(new T.CylinderGeometry(0.1, 0.1, 0.12, 18), brass, s * 1.16, CY).rotateZ(Math.PI / 2)); globe.add(mesh(new T.BoxGeometry(0.2, 0.12, 1.3), wood, s * 1.16, -1.37)); }
-  globe.add(mesh(new T.BoxGeometry(2.3, 0.1, 0.34), wood, 0, -1.36, -0.25));
-  { // calha por onde a bola desce
-    const half = new T.CylinderGeometry(0.2, 0.2, 1.15, 20, 1, true, -Math.PI / 2, Math.PI);
-    const chute = mesh(half, std('#0a8f94', { side: T.DoubleSide, roughness: 0.4 }), 0, -0.98, 0.42);
-    chute.rotation.set(-Math.PI / 2 + 0.38, Math.PI, 0, 'XYZ');
-    globe.add(chute, mesh(new T.CylinderGeometry(0.03, 0.03, 0.32, 10), brass, 0, -1.2, 0.2));
+  /* trilho: desce de trás para a frente, vira e corre até o batente */
+  const TRACK = [[0, -1.0, -0.12], [0, -1.05, 0.3], [-0.1, -1.09, 0.6], [-0.42, -1.12, 0.74], [-0.9, -1.16, 0.76]];
+  const line = new T.CatmullRomCurve3(TRACK.map(p => new T.Vector3(...p)));
+  {
+    const L = [], Rr = [], up = new T.Vector3(0, 1, 0), side = new T.Vector3(), q = new T.Vector3(), tg = new T.Vector3();
+    for (let i = 0; i <= 24; i++) {
+      line.getPointAt(i / 24, q); line.getTangentAt(i / 24, tg); side.crossVectors(tg, up).normalize().multiplyScalar(0.085);
+      L.push([q.x + side.x, q.y - 0.115, q.z + side.z]); Rr.push([q.x - side.x, q.y - 0.115, q.z - side.z]);
+    }
+    globe.add(tube(L, 0.016, steel), tube(Rr, 0.016, steel));
+    for (const [x, y, z] of [TRACK[0], TRACK[2], TRACK[4]]) globe.add(mesh(new T.CylinderGeometry(0.018, 0.018, y - 0.13 - BASE - 0.1, 10), steel, x, (y - 0.13 + BASE + 0.1) / 2, z), mesh(new T.BoxGeometry(0.2, 0.016, 0.03), steel, x, y - 0.13, z));
+    globe.add(mesh(new T.CylinderGeometry(0.15, 0.15, 0.04, 24), brass, -1.07, -1.15, 0.76).rotateZ(Math.PI / 2));
   }
   scene.add(globe);
 
@@ -166,7 +166,7 @@ async function makeScene(canvas, { onCell }) {
   balls.forEach(b => b && toCage(b));
 
   const n3 = new T.Vector3(), wall = new T.Vector3(), d3 = new T.Vector3(), q4 = new T.Quaternion(), AX = new T.Vector3(1, 0, 0);
-  let spin = 0;
+  let spin = 0, pull = null; // pull: sorteio em andamento { b, t, a, v, to }
   function physics(dt) {
     const inside = balls.filter(b => b && b.st === 'cage');
     for (const b of inside) {
@@ -175,7 +175,7 @@ async function makeScene(canvas, { onCell }) {
       if (L > lim) {
         n3.copy(b.p).divideScalar(L); b.p.copy(n3).multiplyScalar(lim);
         const vn = b.v.dot(n3); if (vn > 0) b.v.addScaledVector(n3, -1.35 * vn);
-        wall.crossVectors(AX, b.p).multiplyScalar(spin);
+        wall.crossVectors(AX, b.p).multiplyScalar(Math.min(spin, 3.4));
         b.v.lerp(wall, Math.min(1, 7 * dt));
         b.w.lerp(d3.crossVectors(b.v, n3).divideScalar(-br), 0.2);
       }
@@ -213,25 +213,21 @@ async function makeScene(canvas, { onCell }) {
       }
       for (let n = 1; n <= 75; n++) {
         const [x, y] = slot(n);
-        g.fillStyle = '#e8cf9c'; g.beginPath(); g.arc(X(x), Y(y), 50, 0, 7); g.fill();
-        g.fillStyle = '#a07b45'; g.font = `52px ${FONT}`; g.fillText(n, X(x), Y(y) + 4);
+        g.fillStyle = '#c7b48d'; g.beginPath(); g.arc(X(x), Y(y), 52, 0, 7); g.fill();
+        g.fillStyle = '#e9ddc0'; g.beginPath(); g.arc(X(x), Y(y) + 4, 47, 0, 7); g.fill(); // encaixe da bola
+        g.fillStyle = '#86714a'; g.font = `52px ${FONT}`; g.fillText(n, X(x), Y(y) + 4);
       }
     }),
   }));
   face.position.z = -0.09;
   board.add(face);
-  for (const s of [-1, 1]) board.add(mesh(new T.CylinderGeometry(0.06, 0.06, 14, 8), std('#e8cf9c'), s * 7, 9.8, -0.3, false));
+  for (const s of [-1, 1]) board.add(mesh(new T.CylinderGeometry(0.06, 0.06, 14, 8), steel, s * 7, 9.8, -0.3, false));
   scene.add(board);
 
-  /* ---------- cartelas e feijões ---------- */
+  /* ---------- cartelas e fichas ---------- */
   const CW = 5, CH = 5.95, PX = 150, G0 = 0.2, GY = 1.14, CELL = 0.92;
-  const beanGeo = new T.SphereGeometry(1, 20, 14);
-  { // o feijão é uma esfera curvada
-    const p = beanGeo.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setXYZ(i, x * 0.27, p.getY(i) * (0.17 - 0.02 * x) + 0.09 * x * x - 0.03, p.getZ(i) * 0.13); }
-    beanGeo.computeVertexNormals();
-  }
-  const beanMat = std('#7a1f1a', { roughness: 0.25, envMapIntensity: 0.9 });
+  const beanGeo = new T.CylinderGeometry(0.37, 0.37, 0.07, 40).rotateX(Math.PI / 2); // ficha de acrílico
+  const beanMat = std('#d81b72', { roughness: 0.15, envMapIntensity: 0.8, transparent: true, opacity: 0.5 });
   const rr = (w, h, r) => {
     const s = new T.Shape(), x = w / 2, y = h / 2;
     s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y);
@@ -243,7 +239,7 @@ async function makeScene(canvas, { onCell }) {
   function drawCard(c) {
     const g = c.ctx, W = CW * PX, H = CH * PX;
     g.fillStyle = '#fffaf0'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#c4122e'; g.fillRect(0, 0, W, GY * PX - 12);
+    g.fillStyle = '#12394f'; g.fillRect(0, 0, W, GY * PX - 12);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let i = 0; i < 25; i++) {
       const col = i % 5, row = Math.floor(i / 5), s = CELL * PX;
@@ -253,10 +249,10 @@ async function makeScene(canvas, { onCell }) {
         g.fillStyle = COLS[col]; g.font = `96px ${FONT}`; g.fillText(LETTERS[col], X, 85);
       }
       const on = c.marks.has(i);
-      g.fillStyle = c.win.has(i) ? '#ffb400' : on ? '#ffe08a' : '#ffffff'; g.fillRect(x + 3, y + 3, s - 6, s - 6);
-      g.strokeStyle = '#d9b98a'; g.lineWidth = 3; g.strokeRect(x + 3, y + 3, s - 6, s - 6);
+      g.fillStyle = c.win.has(i) ? '#ffb400' : on ? '#fff0f6' : '#ffffff'; g.fillRect(x + 3, y + 3, s - 6, s - 6);
+      g.strokeStyle = '#b9c6cc'; g.lineWidth = 3; g.strokeRect(x + 3, y + 3, s - 6, s - 6);
       if (c.nums[i]) { g.fillStyle = '#26100c'; g.font = `78px ${FONT}`; g.fillText(c.nums[i], X, Y + 5); }
-      else flower(g, X, Y, s * 0.47, '#e2347a', '#ff9dbd', '#ffc21a', 0);
+      else star(g, X, Y + 3, s * 0.42, '#f0a500');
     }
     c.tex.needsUpdate = true;
   }
@@ -268,7 +264,7 @@ async function makeScene(canvas, { onCell }) {
       const o = new T.Group();
       const slab = new T.Mesh(slabGeo, std(['#19a7a5', '#2b57c9', '#d81b72', '#f08a00'][k])); slab.position.z = -0.2;
       const front = new T.Mesh(new T.PlaneGeometry(CW, CH), new T.MeshBasicMaterial({ map: tex })); front.position.z = 0.002;
-      const shade = new T.Mesh(new T.ShapeGeometry(rr(CW + 0.2, CH + 0.2, 0.25)), new T.MeshBasicMaterial({ color: '#4a1500', transparent: true, opacity: 0.28 }));
+      const shade = new T.Mesh(new T.ShapeGeometry(rr(CW + 0.2, CH + 0.2, 0.25)), new T.MeshBasicMaterial({ color: '#04141c', transparent: true, opacity: 0.28 }));
       shade.position.set(0.22, -0.24, -0.5);
       o.add(shade, slab, front); hand.add(o);
       front.userData.k = k;
@@ -283,7 +279,7 @@ async function makeScene(canvas, { onCell }) {
       c.marks.add(i);
       const b = new T.Mesh(beanGeo, beanMat);
       b.userData = { i, t: quiet || calm ? 1 : 0, r: Math.random() * 6 };
-      b.position.set(-CW / 2 + G0 + (i % 5 + 0.7) * CELL, CH / 2 - GY - (Math.floor(i / 5) + 0.83) * CELL, 0.12);
+      b.position.set(-CW / 2 + G0 + (i % 5 + 0.5) * CELL, CH / 2 - GY - (Math.floor(i / 5) + 0.5) * CELL, 0.12);
       b.rotation.z = Math.random() * 1.2 - 0.6;
       c.o.add(b); c.beans.push(b); if (!quiet) c.kick = 1;
     } else {
@@ -323,15 +319,15 @@ async function makeScene(canvas, { onCell }) {
     const wide = W > H * 1.05, low = H < 500, top = low ? 50 : 62, bot = low ? 62 : 84, h = H - top - bot;
     let g, b, k, call;
     if (mode === 'menu') {
-      g = wide ? { x: W * 0.02, y: H * 0.1, w: W * 0.5, h: H * 0.82 } : { x: W * 0.12, y: 52, w: W * 0.76, h: H * 0.3 };
+      g = wide ? { x: W * 0.03, y: H * 0.1, w: W * 0.45, h: H * 0.82 } : { x: W * 0.12, y: 52, w: W * 0.76, h: H * 0.3 };
       b = { x: wide ? W * 0.05 : 0, y: -H * 0.8, w: W * 0.5, h: 100 };
       call = { x: g.x + g.w / 2, y: g.y, w: 10, h: 10 }; k = { x: 0, y: H * 1.5, w: W, h: H * 0.3 };
     } else if (wide) {
       const L = Math.min(W * 0.47, 720);
       b = { x: 18, y: top, w: L - 18, h: Math.min(h * 0.42, (L - 18) * 0.35) };
       const y = b.y + b.h + 12, rest = H - bot - y;
-      g = { x: 14, y, w: L * 0.44, h: rest };
-      call = { x: 14 + L * 0.46, y, w: L * 0.54 - 14, h: rest };
+      g = { x: 14, y, w: L * 0.55, h: rest };
+      call = { x: 14 + L * 0.56, y, w: L * 0.44 - 14, h: rest };
       k = { x: L + 16, y: top, w: W - L - 32, h };
     } else {
       g = { x: 8, y: top, w: W * 0.42, h: h * 0.27 };
@@ -340,7 +336,8 @@ async function makeScene(canvas, { onCell }) {
       const y = b.y + b.h + 12; k = { x: 8, y, w: W - 16, h: H - bot - y };
     }
     place(globe, g, 14, 3.35, 2.95); place(board, b, 17, 16.9, 5.9);
-    tableY = globe.position.y - 1.43 * globe.scale.x; table.position.y = tableY;
+    globe.rotation.x = wide ? 0 : 0.17; // em pé, a câmera fica rente à mesa: inclina para mostrar o trilho
+    tableY = globe.position.y - (wide ? 1.41 : 1.52) * globe.scale.x; table.position.y = tableY;
     cloth.position.y = at(0, H / 2, 26).y;
     sun.position.set(-5, 9, 6).add(globe.position); sun.target.position.copy(globe.position);
     const c = sun.shadow.camera, e = 3.2 * globe.scale.x; c.left = c.bottom = -e; c.right = c.top = e; c.near = 1; c.far = 30; c.updateProjectionMatrix();
@@ -355,23 +352,22 @@ async function makeScene(canvas, { onCell }) {
       const x = k.x + k.w / 2 + (i % n - (inRow - 1) / 2) * (CW + 0.5) * s, y = k.y + k.h / 2 + (row - (rows - 1) / 2) * (CH + 0.45) * s;
       card.home = at(x, y, 8); card.o.scale.setScalar(s * unit(8));
     });
-    // bandeirinhas
-    const pts = [], sag = low ? 14 : 30, waves = wide ? 3 : 2, size = unit(20) * (low ? 20 : wide ? 32 : 24);
-    flags.userData = { size, p: [] };
+    // varal de lâmpadas
+    const pts = [], sag = low ? 14 : 30, waves = wide ? 3 : 2, size = unit(20) * (low ? 10 : wide ? 16 : 11);
+    flags.userData = { size, p: [] }; flags.count = wide ? FLAGS : 17;
     for (let i = 0; i <= 90; i++) { const u = i / 90, f = (u * waves) % 1; pts.push(at(-10 + u * (W + 20), (low ? 30 : 44) + sag * 4 * f * (1 - f), 20)); }
     cord.geometry.setFromPoints(pts);
-    for (let i = 0; i < FLAGS; i++) flags.userData.p.push(pts[Math.round((i + 0.5) / FLAGS * 90)]);
+    for (let i = 0; i < flags.count; i++) flags.userData.p.push(pts[Math.round((i + 0.5) / flags.count * 90)]);
     rects = { globe: g, board: b, call, cards: k, wide, low };
     const ball = Math.min(call.h * (wide ? 0.4 : 0.5), call.w * 0.42, 150);
     rects.ball = ball;
     api.onLayout && api.onLayout(rects);
   }
 
-  /* ---------- caminho da bola: gaiola, calha, destaque, tabuleiro ---------- */
+  /* ---------- caminho da bola: globo, copinho, trilho, destaque, tabuleiro ---------- */
   const tmp = new T.Vector3(), Q0 = new T.Quaternion(), yAxis = new T.Vector3(0, 1, 0);
   const spots = {
-    hole: () => [globe.localToWorld(tmp.set(0, -0.72, 0)), br * globe.scale.x],
-    chute: () => [globe.localToWorld(tmp.set(0, -1.06, 0.95)), br * globe.scale.x],
+    stop: () => [globe.localToWorld(tmp.set(...TRACK[4])), br * globe.scale.x],
     hero: () => [at(rects.call.x + rects.ball / 2 + 4, rects.call.y + rects.ball / 2 + 6, 9, tmp), rects.ball / 2 * unit(9)],
     board: n => { const [x, y] = slot(n); return [board.localToWorld(tmp.set(x, y, 0.1)), 0.46 * board.scale.x]; },
   };
@@ -382,6 +378,7 @@ async function makeScene(canvas, { onCell }) {
   }
   let shown = [];
   function setDrawn(list, instant) {
+    if (pull) finish();
     if (list.length < shown.length || list.some((n, i) => i < shown.length && shown[i] !== n)) { balls.forEach(b => b && toCage(b)); shown = []; }
     const fresh = list.slice(shown.length), last = list[list.length - 1];
     if (fresh.length > 1 || instant) {
@@ -389,9 +386,36 @@ async function makeScene(canvas, { onCell }) {
     } else if (fresh.length) {
       const prev = balls[shown[shown.length - 1]];
       if (prev) go(prev, [['board', 0.8, 1, 0.5]]);
-      go(balls[last], calm ? [['hero', 0.01]] : [['hole', 0.25], ['chute', 0.4], ['hero', 0.65, 2, 0.35]]);
+      if (calm) go(balls[last], [['hero', 0.01]]);
+      else { // freia o globo com o copinho para baixo
+        const a = cage.rotation.x, v = Math.max(spin, 1); let to = Math.ceil(a / 6.2832) * 6.2832; while (to - a < v * 0.5) to += 6.2832;
+        const b = balls[last]; b.st = 'pull'; b.m.castShadow = true;
+        pull = { b, t: 0, a, v, to, from: b.p.clone() };
+      }
     }
     shown = list.slice();
+  }
+  /* Um sorteio, em segundos: 0 a 1,2 freia e a bola entra no copinho; 1,2 abre a portinhola; até 2,3 rola no trilho. */
+  const T_STOP = 1.2, T_FALL = 1.4, T_ROLL = 2.25, inCup = new T.Vector3(0, -1.04, 0), pos = new T.Vector3();
+  function finish() { const { b } = pull; pull = null; b.m.position.set(...TRACK[4]); go(b, [['hero', 0.45, 1, 0.3]]); }
+  function drawStep(dt) {
+    const d = pull; d.t += dt;
+    if (d.t < T_STOP) { // curva que sai da velocidade atual e chega parada
+      const u = d.t / T_STOP, h = d.to - d.a, was = cage.rotation.x;
+      cage.rotation.x = d.a + h * (3 * u * u - 2 * u ** 3) + d.v * T_STOP * (u - 2 * u * u + u ** 3);
+      spin = Math.max(0, (cage.rotation.x - was) / Math.max(dt, 0.001));
+      const k = Math.max(0, (u - 0.55) / 0.45); pos.lerpVectors(d.from, inCup, k * k * (3 - 2 * k));
+    } else {
+      if (cage.rotation.x) { cage.rotation.x = 0; spin = 0; }
+      if (d.t < T_FALL) { const k = Math.max(0, (d.t - T_STOP - 0.06) / (T_FALL - T_STOP - 0.06)); pos.set(0, inCup.y + (TRACK[0][1] - CY - inCup.y) * k * k, TRACK[0][2] * k); }
+      else {
+        const u = Math.min(1, (d.t - T_FALL) / (T_ROLL - T_FALL)), k = u * (0.55 + 0.45 * u); line.getPointAt(k, pos); pos.y -= CY;
+        d.b.m.rotateX(8 * dt); d.b.m.rotateZ(5 * dt);
+      }
+    }
+    flap.rotation.x = 1.5 * Math.min(1, Math.max(0, (d.t - T_STOP) / 0.12)) * Math.min(1, Math.max(0, (T_ROLL - d.t) / 0.3));
+    d.b.p.copy(pos); d.b.m.position.set(pos.x, pos.y + CY, pos.z);
+    if (d.t >= T_ROLL + 0.08) finish();
   }
   function shelve() { const b = balls[shown[shown.length - 1]]; if (b && b.spot === 'hero') go(b, [['board', 0.8, 1, 0.5]]); }
 
@@ -425,8 +449,8 @@ async function makeScene(canvas, { onCell }) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.12, (ms - prev) / 1000 || 0.016), pd = Math.min(0.033, dt); prev = ms; now += dt;
     if (canvas.clientWidth !== W || canvas.clientHeight !== H) layout();
-    spin += ((calm ? 0 : mode === 'still' ? 0.25 : 2.1) - spin) * Math.min(1, dt * 1.5);
-    cage.rotation.x += spin * dt;
+    if (pull) drawStep(dt);
+    else { spin += ((calm ? 0 : 2.1) - spin) * Math.min(1, dt * 1.5); cage.rotation.x += spin * dt; flap.rotation.x = 0; }
     physics(pd / 2); physics(pd / 2);
     const lk = calm ? 0 : Math.min(1, dt * 4); lean.x += (aim.x - lean.x) * lk; lean.y += (aim.y - lean.y) * lk;
     globe.rotation.y = -0.38 + lean.x * 0.25; board.rotation.y = lean.x * 0.05;
@@ -458,10 +482,10 @@ async function makeScene(canvas, { onCell }) {
       }
     }
     flags.userData.p.forEach((p, i) => {
-      E.set(calm ? 0 : Math.sin(now * 1.6 + i * 0.7) * 0.3, 0, calm ? 0 : Math.sin(now * 0.9 + i) * 0.05);
-      flags.setMatrixAt(i, M.compose(p, Q.setFromEuler(E), S.setScalar(flags.userData.size)));
+      flags.setMatrixAt(i, M.compose(p, Q.identity(), S.setScalar(flags.userData.size)));
+      if (!calm) flags.setColorAt(i, tint.lerpColors(dim, warm, 0.5 + 0.5 * Math.sin(now * 2.2 - i * 0.9)));
     });
-    flags.instanceMatrix.needsUpdate = true;
+    flags.instanceMatrix.needsUpdate = true; flags.instanceColor.needsUpdate = true;
     if (party > 0) {
       party -= dt;
       bits.forEach((b, i) => { b.p.addScaledVector(b.v, dt); b.r += dt * 5; E.set(b.r, b.r * 0.7, i); conf.setMatrixAt(i, M.compose(b.p, Q.setFromEuler(E), S.setScalar(1))); });
@@ -474,7 +498,8 @@ async function makeScene(canvas, { onCell }) {
     setCards, mark, glow, refuse, setDrawn, shelve, celebrate, layout, COLS,
     marks: k => cards[k] ? cards[k].marks : new Set(),
     setMode(m) { mode = m; layout(); },
-    clear() { setCards([]); setDrawn([]); balls.forEach(b => b && toCage(b)); shown = []; },
+    drawTime: calm ? 0 : 2500, // ms entre o sorteio e a bola aparecer em destaque
+    clear() { pull = null; setCards([]); setDrawn([]); balls.forEach(b => b && toCage(b)); shown = []; },
     begin(onLayout) { api.onLayout = onLayout; layout(); requestAnimationFrame(frame); },
     where: (k, i) => { // centro da casa na tela, usado nos testes
       const v = cards[k].o.localToWorld(new T.Vector3(-CW / 2 + G0 + (i % 5 + 0.5) * CELL, CH / 2 - GY - (Math.floor(i / 5) + 0.5) * CELL, 0)).project(camera);

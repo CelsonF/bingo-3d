@@ -1,4 +1,4 @@
-# Bingo da Quermesse
+# Bingo 3D
 
 Bingo de 75 bolas em 3D, no navegador. Quem abre o endereço do servidor cai no mesmo salão e joga junto.
 
@@ -35,8 +35,11 @@ Quem tiver o endereço entra no salão. Para um grupo restrito, use a sala fecha
 
 ## Regras
 
-- Cada pessoa entra com nome e apelido, escolhe de 1 a 4 cartelas numeradas na banca e aperta "Estou pronto".
+- Cada pessoa entra com nome e apelido, escolhe suas cartelas numeradas na banca (dá para desmarcar) e aperta "Estou pronto".
   Com pelo menos duas pessoas e todas prontas, quem criou a mesa inicia a partida. Só joga quem está online.
+- O tipo de jogo diz quantas cartelas cada pessoa pode levar: 1, até 2, até 3 ou até 4. Escolhe-se ao criar a sala,
+  e quem inicia pode mudar na mesa.
+- Ritmo entre as bolas: calmo 13 s, normal 10 s, rápido 7 s.
 - No salão aberto, quem chegou primeiro é quem inicia. Se essa pessoa sair, outra assume até ela voltar.
 - Quem criou a mesa pode tirar quem não ficou pronto: Tirar, depois Confirmar. A pessoa pode entrar de novo.
 - O nome e o apelido aparecem para quem está na mesma mesa.

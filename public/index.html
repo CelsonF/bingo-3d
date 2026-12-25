@@ -2,8 +2,8 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Bingo da Quermesse</title>
-<meta name="claude:search" content="Bingo online em 3D com clima de quermesse brasileira: gaiola de latão girando 75 bolas, cartelas 5x5 marcadas com feijões e fundo de chita vermelha. Cada pessoa entra com nome e apelido, escolhe sua cartela numerada na banca e aperta Pronto; quando todos estão prontos, quem criou a mesa inicia o sorteio. Tem salão aberto e também sala com código. Jogo multijogador de 75 bolas, valendo quina e cartela cheia.">
+<title>Bingo 3D</title>
+<meta name="claude:search" content="Bingo online em 3D com locutor de sotaque e humor mineiros: globo de arame com manivela sorteando 75 bolas, cartelas 5x5 marcadas com fichas e tabuleiro de encaixe em um salão de bingo. Cada pessoa entra com nome e apelido, escolhe sua cartela numerada na banca e aperta Pronto; quando todos estão prontos, quem criou a mesa inicia o sorteio. Tem salão aberto e também sala com código. Jogo multijogador de 75 bolas, valendo quina e cartela cheia.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -11,7 +11,7 @@
 <canvas id="cena" aria-label="Mesa de bingo em 3D"></canvas>
 
 <header>
-  <strong>Bingo da Quermesse</strong>
+  <strong>Bingo 3D</strong>
   <span id="chip" hidden></span>
   <i></i>
   <claude-people></claude-people><claude-share></claude-share>
@@ -20,18 +20,28 @@
 </header>
 
 <main id="menu" class="papel">
-  <h1>Bingo da Quermesse</h1>
-  <p>Setenta e cinco bolas, uma gaiola e um punhado de feijão. Vale a quina, depois a cartela cheia.</p>
+  <h1>Bingo 3D</h1>
+  <p>Setenta e cinco bolas, um globo e um locutor mineiro cheio de graça. Vale a quina, depois a cartela cheia.</p>
   <div class="dois">
     <label for="nome">Nome<input id="nome" maxlength="24" autocomplete="name" placeholder="Seu nome"></label>
     <label for="apelido0">Apelido<input id="apelido0" maxlength="14" autocomplete="nickname" placeholder="Como te chamam"></label>
   </div>
   <button id="salao" class="forte" disabled>Entrar no salão</button>
-  <small id="rede" role="status">Montando a barraca…</small>
+  <small id="rede" role="status">Abrindo o salão…</small>
   <form id="fechada">
-    <button type="button" id="criar" class="claro" disabled>Criar sala fechada</button>
+    <button type="button" id="criar" class="claro" aria-expanded="false" aria-controls="nova" disabled>Criar sala</button>
     <input id="codigo" maxlength="5" autocapitalize="characters" autocomplete="off" aria-label="Código da sala" placeholder="Código">
     <button id="entrar" class="claro" disabled>Entrar</button>
+  </form>
+  <form id="nova" hidden>
+    <fieldset>
+      <legend>Tipo de jogo: cartelas por pessoa</legend>
+      <label><input type="radio" name="per" value="1" checked><span>1</span></label>
+      <label><input type="radio" name="per" value="2"><span>Até 2</span></label>
+      <label><input type="radio" name="per" value="3"><span>Até 3</span></label>
+      <label><input type="radio" name="per" value="4"><span>Até 4</span></label>
+    </fieldset>
+    <button class="forte">Criar e entrar</button>
   </form>
 </main>
 
@@ -43,13 +53,16 @@
     <div id="barra" aria-hidden="true"><span></span></div>
     <ul id="lista"></ul>
   </section>
-  <h3>Escolha sua cartela</h3>
-  <p id="minhas" role="status"></p>
+  <h3 id="tipo">Escolha sua cartela</h3>
+  <p id="quantas" role="status"></p>
+  <ul id="minhas" aria-label="Suas cartelas" hidden></ul>
   <div id="banca"></div>
   <div id="paginas"><button id="antes" class="claro" aria-label="Cartelas anteriores">Anteriores</button><span id="faixaN"></span><button id="depois" class="claro" aria-label="Próximas cartelas">Próximas</button></div>
   <div id="regras" class="par">
+    <label for="per">Cartelas por pessoa</label>
+    <select id="per"><option value="1">1 cartela</option><option value="2">Até 2</option><option value="3">Até 3</option><option value="4">Até 4</option></select>
     <label for="ritmo">Ritmo do sorteio</label>
-    <select id="ritmo"><option value="calma">Calmo</option><option value="normal">Normal</option><option value="rapida">Rápido</option></select>
+    <select id="ritmo"><option value="calma">Calmo, 13 s</option><option value="normal">Normal, 10 s</option><option value="rapida">Rápido, 7 s</option></select>
   </div>
   <div id="pe"><small id="espera" role="status"></small><button id="pronto" class="forte" disabled>Estou pronto</button></div>
 </main>

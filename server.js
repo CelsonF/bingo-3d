@@ -1,4 +1,4 @@
-/* Servidor do Bingo da Quermesse: entrega a página e sorteia as bolas das salas online. */
+/* Servidor do Bingo 3D: entrega a página e sorteia as bolas das salas online. */
 const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -74,11 +74,11 @@ const server = http.createServer((req, res) => {
 /* código -> { game, seats: Map(chave secreta -> { id, ws }), idle } */
 const rooms = new Map();
 
-function openRoom(code) {
+function openRoom(code, per) {
   while (!code || rooms.has(code)) code = newCode();
   const room = { seats: new Map(), idle: null };
   room.game = new Game({
-    code,
+    code, per,
     max: MAX_PLAYERS,
     open: code === HALL,
     onKick(id) {
@@ -128,7 +128,7 @@ wss.on('connection', (ws, req) => {
       if (m.t === 'create') {
         if ([...rooms.values()].filter(r => r.ip === ip).length >= MAX_ROOMS_PER_IP) return fail('Você já abriu salas demais. Use uma delas ou espere um minuto.');
         if (rooms.size >= MAX_ROOMS) return fail('O salão está lotado. Tente daqui a pouco.');
-        room = openRoom();
+        room = openRoom(null, m.per);
         room.ip = ip;
       } else if (m.t === 'join') {
         const code = String(m.code).toUpperCase();
@@ -178,7 +178,7 @@ setInterval(() => {
 }, 20000).unref();
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log('Bingo da Quermesse no ar!');
+  console.log('Bingo 3D no ar!');
   console.log(`  Neste computador:   http://localhost:${PORT}`);
   lan().forEach(url => console.log(`  Celulares e outros: ${url}`));
 });

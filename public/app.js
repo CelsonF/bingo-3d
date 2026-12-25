@@ -1,7 +1,7 @@
 /* Telas, sons e conexão. As regras estão em engine.js e o 3D em scene.js. */
 {
 const $ = id => document.getElementById(id);
-const { Game, TIRADO, SPEEDS, LINES, POINTS, MAX_CARDS, cardNo, cardsOf, letterOf, cleanName, cleanFull, isCard, pack, unpack, newCode } = Bingo;
+const { Game, TIRADO, SPEEDS, LINES, POINTS, MAX_CARDS, cardNo, cardsOf, letterOf, cleanName, cleanFull, isCard, isPer, pack, unpack, newCode } = Bingo;
 const store = { get(k) { try { return localStorage.getItem('bingo.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('bingo.' + k, v); } catch {} } };
 let scene, net = null, online = null, S = null, view = 'menu', auto = store.get('auto') === '1', voz = store.get('voz') !== '0', lockUntil = 0, inviteText = '', lanUrls = [];
 let done = 0, page = -1; // resultado já visto, página da banca
@@ -22,12 +22,11 @@ function tone(freqs, len = 0.12, type = 'triangle', vol = 0.12) {
   } catch {}
 }
 
-/* O locutor: gravações em voz/, uma por número, mais as falas de começo e fim.
-   falas.json traz { chave: [texto, segundo em que acaba o número e começa a zoeira] }. */
-const VERSAO = '1', clipes = new Map();
+/* O locutor: gravações em voz/, uma por número, mais as falas de começo e fim. falas.json traz o texto de cada uma. */
+const VERSAO = '2', clipes = new Map();
 let falas = {}, tocando = null, vez = 0;
 const lerFalas = fetch('voz/falas.json').then(r => r.json()).then(j => { falas = j; }).catch(() => {});
-const zoeira = n => falas[n] ? String(falas[n][0]) : '';
+const zoeira = n => falas[n] ? String(falas[n]) : '';
 function clipe(k) {
   if (!clipes.has(k)) clipes.set(k, fetch(`voz/${k}.mp3?v=${VERSAO}`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).catch(e => { clipes.delete(k); throw e; }));
   return clipes.get(k);
@@ -40,7 +39,7 @@ async function baixarVoz() { // aos poucos, para não atrasar a entrada no salã
 }
 function calar() { vez++; try { tocando && tocando.stop(); } catch {} tocando = null; try { speechSynthesis.cancel(); } catch {} }
 /* Fala uma ou mais gravações em sequência; se não der, usa a voz do aparelho. */
-async function say(chaves, reserva, curto) {
+async function say(chaves, reserva) {
   if (!voz) return;
   calar(); const minha = vez, inicio = performance.now();
   try {
@@ -50,7 +49,7 @@ async function say(chaves, reserva, curto) {
       if (vez !== minha || performance.now() - inicio > 9000) return;
       const f = tocando = ac.createBufferSource(); f.buffer = buf; f.connect(ac.destination);
       const fim = new Promise(r => { f.onended = r; });
-      f.start(0, 0, curto && falas[k] && falas[k][1] || undefined);
+      f.start();
       await fim; if (vez !== minha) return;
     }
   } catch {
@@ -93,7 +92,7 @@ function clock(fn) { // continua batendo mesmo com a aba em segundo plano
     return () => { w.terminate(); clearInterval(t); };
   } catch { const t = setInterval(fn, 500); return () => clearInterval(t); }
 }
-async function playRoom(room, code, who, hall, create) {
+async function playRoom(room, code, who, hall, create, per) {
   toast('Procurando a mesa…');
   const r = await room.join('mesa-' + code.toLowerCase()), born = Date.now(), seen = {};
   let game = null, epoch = 0, last = null, raw = null, lost = born, q = [], k = Date.now(); // k só cresce, mesmo para quem sai e volta
@@ -109,7 +108,7 @@ async function playRoom(room, code, who, hall, create) {
     epoch++; q = []; r.presence({ q: null }).catch(() => {});
     if (last) others.forEach(p => { seen[p.peer] = newest(p); });
     fora = new Set(raw && Array.isArray(raw.x) ? raw.x : []);
-    game = new Game({ code, open: hall, saved: last ? Game.resume(last) : null, onKick: id => fora.add(id), onChange: s => {
+    game = new Game({ code, open: hall, per, saved: last ? Game.resume(last) : null, onKick: id => fora.add(id), onChange: s => {
       if (net !== me) return;
       r.presence({ h: epoch, s: { ...pack(s), x: [...fora] } }).catch(() => toast('A mesa ficou grande demais para esta sala.')); onState(s);
     } });
@@ -189,13 +188,25 @@ function clean(s) {
   const num = n => Number(n) || 0, balls = Array.isArray(s.drawn) ? s.drawn.filter(n => Number.isInteger(n) && n > 0 && n < 76) : [];
   return {
     code: String(s.code || '').slice(0, 5), phase: ['lobby', 'play', 'end'].includes(s.phase) ? s.phase : 'lobby', round: num(s.round), seed: String(s.seed).slice(0, 20),
-    speed: Object.hasOwn(SPEEDS, s.speed) ? s.speed : 'normal', total: Math.min(1000, Math.max(6, num(s.total))), host: String(s.host), prize: s.prize === 'bingo' ? 'bingo' : 'quina', open: !!s.open, ok: !!s.ok,
+    speed: Object.hasOwn(SPEEDS, s.speed) ? s.speed : 'normal', per: isPer(s.per) ? s.per : MAX_CARDS, total: Math.min(1000, Math.max(6, num(s.total))), host: String(s.host), prize: s.prize === 'bingo' ? 'bingo' : 'quina', open: !!s.open, ok: !!s.ok,
     drawn: [...new Set(balls)], note: s.note ? { k: num(s.note.k), id: String(s.note.id), n: cleanName(s.note.n) } : null,
     wins: (s.wins || []).slice(0, 2).map(w => ({ t: w.t === 'bingo' ? 'bingo' : 'quina', id: String(w.id), n: cleanName(w.n), card: num(w.card), no: num(w.no), ball: num(w.ball), at: num(w.at) })),
     players: (s.players || []).slice(0, 200).map(p => ({ id: String(p.id), n: cleanName(p.n), f: cleanFull(p.f), c: (Array.isArray(p.c) ? p.c : []).filter(isCard).slice(0, MAX_CARDS), p: num(p.p), off: !!p.off, rd: !!p.rd, in: !!p.in, m: num(p.m) })),
   };
 }
-let myCards = [], endTimer;
+let myCards = [], endTimer, espera = null;
+const vistas = () => espera ? S.drawn.slice(0, -1) : S.drawn;
+/* A bola sai do globo antes de ser cantada: a tela só mostra o número quando ela chega. */
+function sortear() {
+  revelar(); scene.setDrawn(S.drawn);
+  espera = setTimeout(revelar, scene.drawTime);
+}
+function revelar() {
+  if (!espera) return;
+  clearTimeout(espera); espera = null;
+  if (!S || view !== 'play') return;
+  announce(); if (auto) markAll(); paintPlay();
+}
 function onState(raw) {
   const old = S; S = clean(raw);
   const me = S.players.find(p => p.id === net.me);
@@ -208,17 +219,18 @@ function onState(raw) {
     clearTimeout(endTimer);
     show('play');
     if (fresh || !myCards.length) {
+      clearTimeout(espera); espera = null;
       myCards = cardsOf(S.seed, me); lockUntil = 0;
       scene.setDrawn([]); scene.setCards(myCards);
       $('bola').textContent = ''; $('apelido').textContent = S.drawn.length ? '' : 'Lá vem a primeira bola…';
       scene.setDrawn(S.drawn, S.drawn.length > 0);
-      if (!S.drawn.length) { say(['comeco'], 'Vai começar o bingo! Valendo a quina.'); if (!auto && S.round === 1) toast('Toque no número sorteado para pôr o feijão.'); }
+      if (!S.drawn.length) { say(['comeco'], 'Vai começar o bingo! Valendo a quina.'); if (!auto && S.round === 1) toast('Toque no número sorteado para pôr a ficha.'); }
       else announce(true);
     }
   }
-  if (playing && !fresh && S.drawn.length > old.drawn.length) { scene.setDrawn(S.drawn); announce(); }
-  if (auto && playing) markAll();
-  if (!fresh && me.in && S.wins.length > old.wins.length) won(S.wins[S.wins.length - 1]);
+  if (playing && !fresh && S.drawn.length > old.drawn.length) { sortear(); }
+  if (auto && playing && !espera) markAll();
+  if (!fresh && me.in && S.wins.length > old.wins.length) { revelar(); won(S.wins[S.wins.length - 1]); }
   if (S.note && (!old || !old.note || old.note.k !== S.note.k) && !fresh) {
     if (S.note.id === net.me) { lockUntil = Date.now() + 6000; setTimeout(paintPlay, 6050); toast(`Alarme falso! Ainda falta${me.m > 1 ? 'm' : ''} ${me.m}.`); tone([200, 140], 0.2, 'sawtooth', 0.07); say(['falso'], 'Alarme falso!'); }
     else toast(`${S.note.n} gritou à toa.`);
@@ -236,11 +248,11 @@ function announce(quiet) {
   placePeople();
   if (quiet) return;
   tone([520, 780], 0.09);
-  say([String(n)], `${{ B: 'Bê', I: 'I', N: 'Ene', G: 'Gê', O: 'Ó' }[L]}, ${n}. ${zoeira(n)}`, S.speed === 'rapida');
+  say([String(n)], `${{ B: 'Bê', I: 'I', N: 'Ene', G: 'Gê', O: 'Ó' }[L]}, ${n}. ${zoeira(n)}`);
 }
 function markAll() {
   if (S.phase !== 'play') return;
-  const has = new Set(S.drawn);
+  const has = new Set(vistas());
   myCards.forEach((c, k) => c.forEach((n, i) => n && has.has(n) && scene.mark(k, i, true)));
 }
 function winningCells(card, has, t) {
@@ -255,7 +267,7 @@ function won(w) {
   tone(mine ? [523, 659, 784, 1047, 1319] : [440, 554, 659], 0.14, 'triangle', 0.15);
   if (mine) { scene.celebrate(); const c = myCards[w.card]; if (c) scene.glow(w.card, winningCells(c, new Set(S.drawn), w.t)); }
 }
-/* Meus feijões já fecham o prêmio? */
+/* Minhas fichas já fecham o prêmio? */
 function ready() {
   return myCards.some((c, k) => {
     const m = scene.marks(k), on = i => c[i] === 0 || m.has(i);
@@ -292,6 +304,7 @@ function paint() {
     paintGente(people, running);
     $('regras').hidden = running || !dono;
     if (document.activeElement !== $('ritmo')) $('ritmo').value = S.speed;
+    if (document.activeElement !== $('per')) $('per').value = S.per;
     paintBanca(eu);
     const b = $('pronto'), late = people.filter(p => !p.rd), tem = eu.c.length > 0;
     b.dataset.faz = dono ? 'start' : 'ready';
@@ -354,7 +367,8 @@ function paintGente(people, running) {
   }));
 }
 /* A banca: seis cartelas por vez. Os botões só são refeitos quando a página muda, para não perder o toque. */
-let shelf = '';
+let shelf = '', leque = '';
+const casas = n => cardNo(S.seed, n).map(v => { const c = document.createElement('i'); c.textContent = v || '★'; return c; });
 function paintBanca(eu) {
   const all = Math.ceil(S.total / 6);
   if (page < 0 || page >= all) page = Math.floor(Math.random() * all); // cada pessoa começa em um canto da banca
@@ -364,7 +378,7 @@ function paintBanca(eu) {
     box.replaceChildren(...Array.from({ length: Math.min(6, S.total - first + 1) }, (_, i) => {
       const n = first + i, b = document.createElement('button'), t = document.createElement('strong'), g = document.createElement('span'), d = document.createElement('small');
       b.type = 'button'; b.dataset.n = n; t.textContent = `Nº ${n}`;
-      g.append(...cardNo(S.seed, n).map(v => { const c = document.createElement('i'); c.textContent = v || '★'; return c; }));
+      g.append(...casas(n));
       b.append(t, g, d); b.onclick = () => pick(n); return b;
     }));
     $('faixaN').textContent = `Cartelas ${first} a ${Math.min(S.total, first + 5)} de ${S.total}`;
@@ -372,15 +386,31 @@ function paintBanca(eu) {
   for (const b of box.children) {
     const n = Number(b.dataset.n), o = S.players.find(p => p.c.includes(n) && !p.off), mine = o && o.id === net.me;
     b.className = mine ? 'minha' : o ? 'dela' : ''; b.disabled = !!o && !mine; b.setAttribute('aria-pressed', !!mine);
-    b.setAttribute('aria-label', `Cartela ${n}, ${mine ? 'sua' : o ? 'de ' + o.n : 'livre'}`);
-    b.lastChild.textContent = mine ? 'Sua' : o ? o.n : 'Livre';
+    b.setAttribute('aria-label', `Cartela ${n}, ${mine ? 'sua, toque para desmarcar' : o ? 'de ' + o.n : 'livre'}`);
+    b.lastChild.textContent = mine ? 'Desmarcar' : o ? o.n : 'Livre';
   }
-  $('minhas').textContent = eu.c.length ? `${eu.c.length > 1 ? 'Suas cartelas' : 'Sua cartela'}: ${eu.c.map(n => 'nº ' + n).join(', ')}` : `Toque na que quiser. Dá para levar até ${MAX_CARDS}.`;
+  paintMinhas(eu);
+}
+/* As cartelas de quem está olhando, sempre à vista, cada uma com o seu Desmarcar. */
+function paintMinhas(eu) {
+  const n = eu.c.length;
+  $('tipo').textContent = S.per > 1 ? `Escolha até ${S.per} cartelas` : 'Escolha sua cartela';
+  $('quantas').textContent = !n ? (S.per > 1 ? `Este jogo vale até ${S.per} cartelas por pessoa. Toque nas que quiser.` : 'Este jogo é de uma cartela por pessoa. Toque na que quiser.')
+    : S.per > 1 ? `Você tem ${n} de ${S.per}.` : 'Esta é a sua. Para trocar, toque em outra.';
+  const key = S.seed + eu.c.join() + '/' + S.per;
+  if (key === leque) return; // sem mudança, não refaz: um toque em andamento não se perde
+  leque = key; $('minhas').hidden = !n; $('minhas').style.setProperty('--n', Math.max(3, S.per));
+  $('minhas').replaceChildren(...eu.c.map(c => {
+    const e = document.createElement('li'), t = document.createElement('strong'), g = document.createElement('span'), x = document.createElement('button');
+    t.textContent = `Nº ${c}`; g.append(...casas(c)); g.setAttribute('aria-hidden', 'true');
+    x.type = 'button'; x.textContent = 'Desmarcar'; x.setAttribute('aria-label', `Desmarcar a cartela ${c}`); x.onclick = () => pick(c);
+    e.append(t, x, g); return e;
+  }));
 }
 function pick(n) {
   const eu = S && S.players.find(p => p.id === net.me); if (!eu) return;
   const on = !eu.c.includes(n);
-  if (on && eu.c.length >= MAX_CARDS) return toast(`O máximo é ${MAX_CARDS} cartelas. Devolva uma para pegar outra.`);
+  if (on && S.per > 1 && eu.c.length >= S.per) return toast(`Neste jogo o máximo é ${S.per} cartelas. Desmarque uma para pegar outra.`);
   tone([on ? 620 : 380], 0.05); net.send({ t: 'pick', c: n, on });
 }
 function paintPlay() {
@@ -388,6 +418,7 @@ function paintPlay() {
   const locked = Date.now() < lockUntil, g = $('grito');
   g.textContent = S.prize === 'quina' ? 'Quina!' : 'Bingo!';
   g.disabled = locked; g.classList.toggle('vale', !locked && ready());
+  if (espera) return; // o "faltam" muda só quando a bola aparece
   const top = S.players.filter(p => !p.off && p.in).sort((a, b) => a.m - b.m || (b.id === net.me) - (a.id === net.me)), list = top.slice(0, rows);
   const me = S.players.find(p => p.id === net.me); if (rows && !list.includes(me)) list[list.length - 1] = me;
   $('perto').replaceChildren(...list.map(p => { const e = li(p.n, p.id === net.me, p.m ? `falta${p.m > 1 ? 'm' : ''} ${p.m}` : 'fechou'); if (p.m <= 1) e.classList.add('quase'); return e; }));
@@ -409,7 +440,7 @@ let toastT;
 function toast(text, fica) { const a = $('aviso'); a.textContent = text; a.classList.add('vai'); clearTimeout(toastT); toastT = fica ? null : setTimeout(() => a.classList.remove('vai'), 3200); }
 addEventListener('pointerdown', () => { if (toastT === null) $('aviso').classList.remove('vai'); });
 function leave(text) {
-  calar(); const n = net; net = null; S = null; myCards = []; done = 0; page = -1; shelf = ''; gente = ''; tirando = null; clearTimeout(endTimer);
+  calar(); clearTimeout(espera); espera = null; const n = net; net = null; S = null; myCards = []; done = 0; page = -1; shelf = ''; leque = ''; gente = ''; tirando = null; clearTimeout(endTimer);
   if (n) try { n.close(); } catch {}
   show('menu'); if (text) toast(text, true);
 }
@@ -424,13 +455,14 @@ function who() {
 }
 const busy = async fn => { try { await fn(); } catch { leave('Não consegui abrir a sala. Tente de novo.'); } };
 for (const [id, k] of [['nome', 'nomeC'], ['apelido0', 'nome']]) { $(id).value = store.get(k) || ''; $(id).oninput = e => store.set(k, e.target.value); }
-const enter = (code, hall, create) => busy(async () => {
+const enter = (code, hall, create, per) => busy(async () => {
   const w = who(); if (!w) return; tone([400], 0.05);
-  if (online.ws) return playSocket({ t: create ? 'create' : 'join', code: create ? undefined : code, name: w });
-  await playRoom(online.room, code, w, hall, create);
+  if (online.ws) return playSocket({ t: create ? 'create' : 'join', code: create ? undefined : code, per, name: w });
+  await playRoom(online.room, code, w, hall, create, per);
 });
 $('salao').onclick = () => enter('SALAO', true);
-$('criar').onclick = () => enter(newCode(), false, true);
+$('criar').onclick = () => { const abrir = $('nova').hidden; $('nova').hidden = !abrir; $('criar').setAttribute('aria-expanded', abrir); if (abrir) { $('nova').scrollIntoView({ block: 'nearest' }); $('nova').querySelector(':checked').focus(); } };
+$('nova').onsubmit = e => { e.preventDefault(); if (online) enter(newCode(), false, true, Number(new FormData(e.target).get('per'))); };
 $('fechada').onsubmit = e => {
   e.preventDefault(); if (!online) return;
   const code = $('codigo').value.trim().toUpperCase();
@@ -445,6 +477,7 @@ $('denovo').onclick = () => { if (!S) return; done = S.round; show('sala'); pain
 const turn = d => { if (!S) return; const all = Math.ceil(S.total / 6); page = (page + d + all) % all; paint(); };
 $('antes').onclick = () => turn(-1); $('depois').onclick = () => turn(1);
 
+$('per').onchange = e => { net.send({ t: 'per', v: Number(e.target.value) }); e.target.blur(); };
 $('ritmo').onchange = e => { net.send({ t: 'speed', v: e.target.value }); e.target.blur(); };
 $('copiar').onclick = async () => { try { await navigator.clipboard.writeText(inviteText); toast('Convite copiado.'); } catch { toast(inviteText); } };
 $('sair').onclick = () => leave();
@@ -460,7 +493,7 @@ function onCell(k, i) {
   if (!S || S.phase !== 'play') return;
   const n = myCards[k][i]; if (!n) return;
   if (scene.marks(k).has(i)) return;
-  if (!S.drawn.includes(n)) { scene.refuse(k); tone([170], 0.12, 'square', 0.05); return; }
+  if (!vistas().includes(n)) { scene.refuse(k); tone([170], 0.12, 'square', 0.05); return; }
   scene.mark(k, i); tone([900 + Math.random() * 200], 0.05, 'sine', 0.14); paintPlay();
 }
 
