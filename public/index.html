@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Bingo da Quermesse</title>
-<meta name="claude:search" content="Bingo online em 3D com clima de quermesse brasileira: gaiola de latão girando 75 bolas, cartelas 5x5 marcadas com feijões e fundo de chita vermelha. Cada pessoa entra com nome e apelido, escolhe sua cartela numerada na banca e aperta Pronto; quando todos estão prontos o sorteio começa. Tem salão aberto, sala com código e treino contra o computador. Jogo multijogador de 75 bolas, valendo quina e cartela cheia.">
+<meta name="claude:search" content="Bingo online em 3D com clima de quermesse brasileira: gaiola de latão girando 75 bolas, cartelas 5x5 marcadas com feijões e fundo de chita vermelha. Cada pessoa entra com nome e apelido, escolhe sua cartela numerada na banca e aperta Pronto; quando todos estão prontos o sorteio começa. Tem salão aberto e também sala com código. Jogo multijogador de 75 bolas, valendo quina e cartela cheia.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -28,7 +28,6 @@
   </div>
   <button id="salao" class="forte" disabled>Entrar no salão</button>
   <small id="rede" role="status">Montando a barraca…</small>
-  <button id="treino" class="claro" disabled>Treinar contra a mesa</button>
   <form id="fechada">
     <button type="button" id="criar" class="claro" disabled>Criar sala fechada</button>
     <input id="codigo" maxlength="5" autocapitalize="characters" autocomplete="off" aria-label="Código da sala" placeholder="Código">
@@ -47,8 +46,6 @@
   <h3 id="gente">Na mesa</h3>
   <ul id="lista"></ul>
   <div id="regras" class="par">
-    <label for="vizinhos">Vizinhos do computador</label>
-    <select id="vizinhos"><option value="0">Nenhum</option><option value="3">3</option><option value="5">5</option><option value="9">9</option></select>
     <label for="ritmo">Ritmo do sorteio</label>
     <select id="ritmo"><option value="calma">Calmo</option><option value="normal">Normal</option><option value="rapida">Rápido</option></select>
   </div>

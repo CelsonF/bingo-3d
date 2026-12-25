@@ -26,6 +26,11 @@ const FILES = {
   '/vendor/nunito.woff2': ['vendor/nunito.woff2', 'font/woff2'],
 };
 
+// o locutor: public/voz/*.mp3 e o texto das falas
+for (const f of fs.readdirSync(path.join(__dirname, 'public', 'voz'))) {
+  FILES['/voz/' + f] = ['voz/' + f, f.endsWith('.mp3') ? 'audio/mpeg' : 'text/json'];
+}
+
 /* Endereços desta máquina na rede local, para os outros aparelhos abrirem. */
 const lan = () => Object.values(os.networkInterfaces()).flat()
   .filter(i => i.family === 'IPv4' && !i.internal)
@@ -62,7 +67,7 @@ const server = http.createServer((req, res) => {
   const gz = file.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   res.writeHead(200, {
     ...HEADERS, 'content-type': file.type, vary: 'accept-encoding', ...(gz && { 'content-encoding': 'gzip' }),
-    'cache-control': url.startsWith('/vendor/') ? 'public, max-age=604800' : 'no-cache',
+    'cache-control': /^\/vendor\/|\.mp3$/.test(url) ? 'public, max-age=604800' : 'no-cache',
   }).end(req.method === 'HEAD' ? undefined : gz ? file.gz : file.body);
 });
 
@@ -135,7 +140,7 @@ wss.on('connection', (ws, req) => {
         room.seats.set(key, seat);
       }
       ws.send(JSON.stringify({ t: 'you', id: seat.id, key, code: room.game.code }));
-      if (!room.game.join(seat.id, m.name, m.cards)) {
+      if (!room.game.join(seat.id, m.name)) {
         room.seats.delete(key);
         return fail('Essa sala já está cheia.');
       }

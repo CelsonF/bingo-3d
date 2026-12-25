@@ -5,11 +5,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   const LETTERS = 'BINGO';
   const MAX_PLAYERS = 20;
-  const CARDS = 100; // cartelas numeradas na banca; cada uma só pode ter um dono
   const MAX_CARDS = 4;
+  const PER_SEAT = 5; // cartelas numeradas na banca para cada lugar da mesa; cada uma só pode ter um dono
   const SPEEDS = { calma: 6500, normal: 4500, rapida: 2800 };
   const POINTS = { quina: 50, bingo: 200 };
-  const BOTS = ['Dona Cida', 'Seu Zé', 'Tia Neide', 'Padre Beto', 'Marlene', 'Tonho', 'Vó Lurdes', 'Chiquinho', 'Rosa'];
 
   const LINES = [];
   for (let i = 0; i < 5; i++) {
@@ -68,10 +67,10 @@
   const tidy = (s, max) => String(s == null ? '' : s).replace(/[\p{C}<>]/gu, '').trim().slice(0, max);
   const cleanName = s => tidy(s, 14) || 'Visitante';
   const cleanFull = s => tidy(s, 24);
-  const isCard = n => Number.isInteger(n) && n > 0 && n <= CARDS;
+  const isCard = n => Number.isInteger(n) && n > 0 && n <= 1000;
   /* Forma curta do estado, para caber na mensagem que cada página transmite. */
-  const pack = s => ({ ...s, players: s.players.map(p => [p.id, p.n, p.f, p.c, p.p, (p.bot && 1) | (p.off && 2) | (p.rd && 4) | (p.in && 8), p.m]) });
-  const unpack = s => ({ ...s, players: (Array.isArray(s.players) ? s.players : []).filter(Array.isArray).map(([id, n, f, c, p, b, m]) => ({ id, n, f, c, p, bot: b & 1, off: b & 2, rd: b & 4, in: b & 8, m })) });
+  const pack = s => ({ ...s, players: s.players.map(p => [p.id, p.n, p.f, p.c, p.p, (p.off && 1) | (p.rd && 2) | (p.in && 4), p.m]) });
+  const unpack = s => ({ ...s, players: (Array.isArray(s.players) ? s.players : []).filter(Array.isArray).map(([id, n, f, c, p, b, m]) => ({ id, n, f, c, p, off: b & 1, rd: b & 2, in: b & 4, m })) });
 
   class Game {
     constructor({ code, onChange, saved, max = MAX_PLAYERS, open = false, wait = 5000 }) {
@@ -80,9 +79,9 @@
       this.wait = wait; // contagem depois que todos ficam prontos
       this.onChange = onChange || (() => {});
       this.timers = new Set();
-      this.past = {}; // pontos de quem saiu e pode voltar
+      this.past = new Map(); // pontos e cartelas de quem saiu e pode voltar
       Object.assign(this, {
-        code, phase: 'lobby', round: 0, seed: newCode(), speed: 'normal', bots: 0,
+        code, phase: 'lobby', round: 0, seed: newCode(), speed: 'normal', total: max * PER_SEAT,
         host: null, players: [], bag: [], drawn: [], prize: 'quina', wins: [], note: null, k: 0,
       }, saved);
       this.go = null;
@@ -92,10 +91,6 @@
     static resume(s) {
       const out = new Set(s.drawn);
       return { ...s, k: s.note ? s.note.k : 0, players: s.players.map(p => ({ ...p, lock: 0 })), bag: shuffle(Array.from({ length: 75 }, (_, i) => i + 1).filter(n => !out.has(n)), random) };
-    }
-    dump() {
-      const { code, phase, round, seed, speed, bots, host, players, bag, drawn, prize, wins, k } = this;
-      return JSON.parse(JSON.stringify({ code, phase, round, seed, speed, bots, host, players, bag, drawn, prize, wins, k }));
     }
     later(fn, ms) {
       const t = { at: Date.now() + ms, fn };
@@ -115,7 +110,8 @@
     owner(n) { return this.players.find(p => p.c.includes(n) && !(p.off && this.idle)); }
 
     /* who = { n: apelido, f: nome, u: chave para voltar ao mesmo lugar } */
-    join(id, who, bot) {
+    join(id, who) {
+      who = who && typeof who === 'object' ? who : {};
       const n = cleanName(who.n), f = cleanFull(who.f), u = tidy(who.u, 24);
       let p = this.get(id) || (u && this.players.find(x => x.off && x.u === u));
       if (p) {
@@ -123,12 +119,9 @@
         if (this.host === p.id) this.host = id;
         Object.assign(p, { id, n, f, u, off: false });
       } else {
-        if (this.players.length >= this.max) {
-          const i = this.players.findIndex(x => x.bot);
-          if (i < 0 || !this.idle) return null;
-          this.players.splice(i, 1);
-        }
-        p = { id, n, f, u, c: [], p: (u && this.past[u]) || 0, bot: !!bot, off: false, rd: false, in: false, lock: 0 };
+        if (this.players.length >= this.max) return null;
+        const old = (u && this.past.get(u)) || { p: 0, c: [] };
+        p = { id, n, f, u, c: old.c.filter(c => !this.owner(c)), p: old.p, off: false, rd: false, in: false, lock: 0 };
         this.players.push(p);
       }
       const h = this.get(this.host);
@@ -140,22 +133,19 @@
       const p = this.get(id);
       if (!p) return;
       p.off = true; p.rd = false;
-      if (p.u) this.past[p.u] = p.p;
+      if (p.u) {
+        this.past.delete(p.u); this.past.set(p.u, { p: p.p, c: p.c });
+        if (this.past.size > 500) this.past.delete(this.past.keys().next().value);
+      }
       if (this.idle || !p.in) this.players = this.players.filter(x => x !== p);
+      // rodada sem ninguém: espera um pouco por quem caiu e encerra, para quem chegar não ficar esperando
+      const empty = () => this.phase === 'play' && !this.players.some(x => x.in && !x.off), { round } = this;
+      if (empty()) this.later(() => { if (this.round === round && empty()) this.end(); }, 20000);
       if (this.host === id) {
-        const next = this.players.find(x => !x.bot && !x.off);
+        const next = this.players.find(x => !x.off);
         if (next) this.host = next.id;
       }
       this.review();
-    }
-    setBots(n) {
-      this.bots = Math.min(BOTS.length, Math.max(0, Math.floor(Number(n)) || 0));
-      this.players = this.players.filter(p => !p.bot || Number(p.id.slice(3)) < this.bots);
-      for (let i = 0; i < this.bots; i++) {
-        if (this.get('bot' + i) || this.players.length >= this.max) continue;
-        const free = shuffle(Array.from({ length: CARDS }, (_, k) => k + 1).filter(c => !this.owner(c)), random);
-        this.players.push({ id: 'bot' + i, n: BOTS[i], f: '', c: free.slice(0, 1 + (i % 3)), p: 0, bot: true, off: false, rd: true, in: false, lock: 0 });
-      }
     }
 
     act(id, a) {
@@ -163,7 +153,7 @@
       if (!p || !a) return;
       if (a.t === 'claim') return this.claim(p);
       if (!this.idle && p.in) return;
-      if (a.t === 'pick' && isCard(a.c)) {
+      if (a.t === 'pick' && isCard(a.c) && a.c <= this.total) {
         if (!a.on) p.c = p.c.filter(c => c !== a.c);
         else if (p.c.length < MAX_CARDS && !this.owner(a.c)) p.c.push(a.c);
         p.rd = false;
@@ -172,12 +162,11 @@
       if (a.t === 'ready') { p.rd = !!a.v && p.c.length > 0; return this.review(); }
       if (!this.idle || (id !== this.host && !this.open)) return;
       if (a.t === 'speed' && Object.hasOwn(SPEEDS, a.v)) { this.speed = a.v; this.changed(); }
-      if (a.t === 'bots') { this.setBots(a.n); this.review(); }
     }
     /* Todos prontos, e pelo menos dois na mesa? */
     allReady() {
       const here = this.players.filter(p => !p.off);
-      return this.idle && here.length > 1 && here.some(p => !p.bot) && here.every(p => p.bot || (p.rd && p.c.length));
+      return this.idle && here.length > 1 && here.every(p => p.rd && p.c.length);
     }
     /* Confere os prontos: abre a contagem quando fecha e cancela se alguém voltar atrás ou chegar. */
     review() {
@@ -189,12 +178,12 @@
     start() {
       this.stop();
       this.players = this.players.filter(p => !p.off);
-      this.players.forEach(p => { p.lock = 0; p.in = p.c.length > 0; p.rd = p.bot; p.awake = null; });
+      this.players.forEach(p => { p.lock = 0; p.in = p.c.length > 0; p.rd = false; });
       Object.assign(this, {
         phase: 'play', round: this.round + 1, drawn: [], prize: 'quina', wins: [], note: null,
         bag: shuffle(Array.from({ length: 75 }, (_, i) => i + 1), random),
       });
-      this.later(() => this.tick(), 3500);
+      this.later(() => this.tick(), 5500);
       this.changed();
     }
     end() { this.stop(); this.phase = 'end'; this.review(); }
@@ -202,7 +191,6 @@
       if (this.phase !== 'play') return;
       if (!this.bag.length) return this.end();
       this.drawn.push(this.bag.pop());
-      this.wakeBots();
       this.later(() => this.tick(), this.bag.length ? SPEEDS[this.speed] : 15000);
       this.changed();
     }
@@ -210,15 +198,6 @@
       if (!p.in) return [99];
       const has = new Set(this.drawn);
       return cardsOf(this.seed, p).map(c => missing(c, has, this.prize));
-    }
-    /* Os vizinhos de mesa demoram um pouco para perceber que ganharam. */
-    wakeBots() {
-      const { round, prize } = this;
-      for (const p of this.players) {
-        if (!p.bot || p.awake === round + prize || Math.min(...this.left(p)) > 0) continue;
-        p.awake = round + prize;
-        this.later(() => { if (this.round === round && this.prize === prize) this.claim(p); }, 2600 + random() * 3200);
-      }
     }
     claim(p) {
       if (this.phase !== 'play' || !p.in || Date.now() < p.lock) return;
@@ -234,23 +213,22 @@
       if (t === 'bingo') return this.end();
       this.stop();
       this.prize = 'bingo';
-      this.wakeBots();
-      this.later(() => this.tick(), 6500);
+      this.later(() => this.tick(), 8000);
       this.changed();
     }
     /* Tudo o que os jogadores podem ver. A ordem das próximas bolas fica de fora. */
     state() {
-      const { code, phase, round, seed, speed, bots, host, prize, note } = this;
+      const { code, phase, round, seed, speed, total, host, prize, note } = this;
       return {
-        code, phase, round, seed, speed, bots, host, prize, note, open: this.open ? 1 : 0, go: this.go ? 1 : 0,
+        code, phase, round, seed, speed, total, host, prize, note, open: this.open ? 1 : 0, go: this.go ? 1 : 0,
         drawn: this.drawn.slice(), wins: this.wins.slice(),
         players: this.players.map(p => ({
-          id: p.id, n: p.n, f: p.f, c: p.c.slice(), p: p.p, bot: p.bot ? 1 : 0, off: p.off ? 1 : 0, rd: p.rd ? 1 : 0, in: p.in ? 1 : 0,
+          id: p.id, n: p.n, f: p.f, c: p.c.slice(), p: p.p, off: p.off ? 1 : 0, rd: p.rd ? 1 : 0, in: p.in ? 1 : 0,
           m: phase === 'play' && p.in ? Math.min(...this.left(p)) : 0,
         })),
       };
     }
   }
 
-  return { Game, LETTERS, LINES, SPEEDS, POINTS, MAX_PLAYERS, CARDS, MAX_CARDS, cardNo, cardsOf, missing, letterOf, cleanName, cleanFull, isCard, pack, unpack, newCode };
+  return { Game, LETTERS, LINES, SPEEDS, POINTS, MAX_PLAYERS, MAX_CARDS, cardNo, cardsOf, missing, letterOf, cleanName, cleanFull, isCard, pack, unpack, newCode };
 });
