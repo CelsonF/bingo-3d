@@ -45,5 +45,6 @@ Quem tiver o endereço entra no salão e pode começar rodadas. Para um grupo re
 - `internet.js`: túnel público temporário
 - `public/engine.js`: regras, usadas no servidor e no navegador
 - `public/scene.js`: cena 3D (three.js)
-- `public/app.js`: telas, voz e conexão
+- `public/app.js`: telas, som e conexão
+- `public/voz/`: o locutor, um áudio por número (para trocar pela sua voz, veja `voz/LEIAME.md`)
 - `npm test`: testes das regras

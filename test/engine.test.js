@@ -59,7 +59,7 @@ test('anfitrião sai e outro assume; estado cabe na presença da sala (4 KiB)', 
 
 test('mesa vazia com placar antigo volta para a espera; com gente, mostra o placar', () => {
   const g = new Game({ code: 'TESTE', open: true });
-  g.join('a', 'Ana', 1); g.setBots(3); g.phase = 'end';
+  g.join('a', 'Ana', 1); g.phase = 'end';
   g.join('b', 'Bia', 1);
   assert.equal(g.phase, 'end');
   g.act('b', { t: 'lobby' }); assert.equal(g.phase, 'lobby');

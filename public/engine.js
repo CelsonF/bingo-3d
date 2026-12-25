@@ -7,7 +7,6 @@
   const MAX_PLAYERS = 20;
   const SPEEDS = { calma: 6500, normal: 4500, rapida: 2800 };
   const POINTS = { quina: 50, bingo: 200 };
-  const BOTS = ['Dona Cida', 'Seu Zé', 'Tia Neide', 'Padre Beto', 'Marlene', 'Tonho', 'Vó Lurdes', 'Chiquinho', 'Rosa'];
 
   const LINES = [];
   for (let i = 0; i < 5; i++) {
@@ -66,20 +65,15 @@
   const clampCards = n => Math.min(4, Math.max(1, Math.floor(Number(n)) || 1));
 
   class Game {
-    constructor({ code, onChange, saved, max = MAX_PLAYERS, open = false }) {
+    constructor({ code, onChange, max = MAX_PLAYERS, open = false }) {
       this.max = max;
       this.open = open; // no salão aberto, qualquer pessoa pode começar a rodada
       this.onChange = onChange || (() => {});
       this.timers = new Set();
       Object.assign(this, {
-        code, phase: 'lobby', round: 0, seed: newCode(), speed: 'normal', bots: 0,
+        code, phase: 'lobby', round: 0, seed: newCode(), speed: 'normal',
         host: null, players: [], bag: [], drawn: [], prize: 'quina', wins: [], note: null, k: 0,
-      }, saved);
-      if (this.phase === 'play') this.later(() => this.tick(), 2500);
-    }
-    dump() {
-      const { code, phase, round, seed, speed, bots, host, players, bag, drawn, prize, wins, k } = this;
-      return JSON.parse(JSON.stringify({ code, phase, round, seed, speed, bots, host, players, bag, drawn, prize, wins, k }));
+      });
     }
     later(fn, ms) {
       const t = setTimeout(() => { this.timers.delete(t); fn(); }, ms);
@@ -89,19 +83,15 @@
     get(id) { return this.players.find(p => p.id === id); }
     changed() { this.onChange(this.state()); }
 
-    join(id, name, cards, bot) {
+    join(id, name, cards) {
       let p = this.get(id);
       if (p) { p.off = false; p.n = cleanName(name); this.changed(); return p; }
-      if (this.players.length >= this.max) {
-        const i = this.players.findIndex(x => x.bot);
-        if (i < 0 || this.phase === 'play') return null;
-        this.players.splice(i, 1);
-      }
+      if (this.players.length >= this.max) return null;
       // mesa vazia com placar antigo: quem chega encontra a espera, não o resultado dos outros
-      if (this.phase === 'end' && !this.players.some(x => !x.bot && !x.off)) this.phase = 'lobby';
-      p = { id, n: cleanName(name), c: clampCards(cards), p: 0, bot: !!bot, off: false, lock: 0 };
+      if (this.phase === 'end' && !this.players.some(x => !x.off)) this.phase = 'lobby';
+      p = { id, n: cleanName(name), c: clampCards(cards), p: 0, off: false, lock: 0 };
       this.players.push(p);
-      if (!this.host && !bot) this.host = id;
+      if (!this.host) this.host = id;
       this.changed();
       return p;
     }
@@ -111,20 +101,11 @@
       p.off = true;
       if (this.phase !== 'play') this.players = this.players.filter(x => x !== p);
       if (this.host === id) {
-        const next = this.players.find(x => !x.bot && !x.off);
+        const next = this.players.find(x => !x.off);
         if (next) this.host = next.id;
       }
       this.changed();
     }
-    setBots(n) {
-      this.bots = Math.min(BOTS.length, Math.max(0, Math.floor(Number(n)) || 0));
-      this.players = this.players.filter(p => !p.bot || Number(p.id.slice(3)) < this.bots);
-      for (let i = 0; i < this.bots; i++) {
-        if (!this.get('bot' + i) && this.players.length < this.max)
-          this.players.push({ id: 'bot' + i, n: BOTS[i], c: 1 + (i % 3), p: 0, bot: true, off: false, lock: 0 });
-      }
-    }
-
     act(id, a) {
       const p = this.get(id);
       if (!p || !a) return;
@@ -133,7 +114,6 @@
       if (a.t === 'cards' && idle) { p.c = clampCards(a.n); return this.changed(); }
       if (!idle || (id !== this.host && !this.open)) return;
       if (a.t === 'speed' && Object.hasOwn(SPEEDS, a.v)) { this.speed = a.v; this.changed(); }
-      if (a.t === 'bots') { this.setBots(a.n); this.changed(); }
       if (a.t === 'lobby') { this.phase = 'lobby'; this.changed(); }
       if (a.t === 'start') this.start();
     }
@@ -145,29 +125,19 @@
         phase: 'play', round: this.round + 1, seed: newCode() + newCode(), drawn: [], prize: 'quina', wins: [], note: null,
         bag: shuffle(Array.from({ length: 75 }, (_, i) => i + 1), random),
       });
-      this.later(() => this.tick(), 3500);
+      this.later(() => this.tick(), 5500);
       this.changed();
     }
     tick() {
       if (this.phase !== 'play') return;
       if (!this.bag.length) { this.phase = 'end'; return this.changed(); }
       this.drawn.push(this.bag.pop());
-      this.wakeBots();
       this.later(() => this.tick(), this.bag.length ? SPEEDS[this.speed] : 15000);
       this.changed();
     }
     left(p) {
       const has = new Set(this.drawn);
       return cardsOf(this.seed, p).map(c => missing(c, has, this.prize));
-    }
-    /* Os vizinhos de mesa demoram um pouco para perceber que ganharam. */
-    wakeBots() {
-      const { round, prize } = this;
-      for (const p of this.players) {
-        if (!p.bot || p.awake === round + prize || Math.min(...this.left(p)) > 0) continue;
-        p.awake = round + prize;
-        this.later(() => { if (this.round === round && this.prize === prize) this.claim(p); }, 2600 + random() * 3200);
-      }
     }
     claim(p) {
       if (this.phase !== 'play' || Date.now() < p.lock) return;
@@ -183,19 +153,18 @@
       this.stop();
       if (t === 'quina') {
         this.prize = 'bingo';
-        this.wakeBots();
-        this.later(() => this.tick(), 6500);
+        this.later(() => this.tick(), 8000);
       } else this.phase = 'end';
       this.changed();
     }
     /* Tudo o que os jogadores podem ver. A ordem das próximas bolas fica de fora. */
     state() {
-      const { code, phase, round, seed, speed, bots, host, prize, note } = this;
+      const { code, phase, round, seed, speed, host, prize, note } = this;
       return {
-        code, phase, round, seed, speed, bots, host, prize, note, open: this.open ? 1 : 0,
+        code, phase, round, seed, speed, host, prize, note, open: this.open ? 1 : 0,
         drawn: this.drawn.slice(), wins: this.wins.slice(),
         players: this.players.map(p => ({
-          id: p.id, n: p.n, c: p.c, p: p.p, bot: p.bot ? 1 : 0, off: p.off ? 1 : 0,
+          id: p.id, n: p.n, c: p.c, p: p.p, off: p.off ? 1 : 0,
           m: phase === 'play' ? Math.min(...this.left(p)) : 0,
         })),
       };
