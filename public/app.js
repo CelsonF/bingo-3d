@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const { Game, SPEEDS, LINES, POINTS, MAX_CARDS, cardNo, cardsOf, letterOf, cleanName, cleanFull, isCard, pack, unpack, newCode } = Bingo;
 const store = { get(k) { try { return localStorage.getItem('bingo.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('bingo.' + k, v); } catch {} } };
 let scene, net = null, online = null, S = null, view = 'menu', auto = store.get('auto') === '1', voz = store.get('voz') !== '0', lockUntil = 0, inviteText = '', lanUrls = [];
-let done = 0, goAt = 0, page = -1; // resultado já visto, fim do prazo, página da banca
+let done = 0, page = -1; // resultado já visto, página da banca
 
 /* ---------- som e voz ---------- */
 let ac;
@@ -180,7 +180,7 @@ function clean(s) {
   const num = n => Number(n) || 0, balls = Array.isArray(s.drawn) ? s.drawn.filter(n => Number.isInteger(n) && n > 0 && n < 76) : [];
   return {
     code: String(s.code || '').slice(0, 5), phase: ['lobby', 'play', 'end'].includes(s.phase) ? s.phase : 'lobby', round: num(s.round), seed: String(s.seed).slice(0, 20),
-    speed: Object.hasOwn(SPEEDS, s.speed) ? s.speed : 'normal', total: Math.min(1000, Math.max(6, num(s.total))), host: String(s.host), prize: s.prize === 'bingo' ? 'bingo' : 'quina', open: !!s.open, ok: !!s.ok, all: !!s.all, ms: Math.min(60000, Math.max(0, num(s.ms))),
+    speed: Object.hasOwn(SPEEDS, s.speed) ? s.speed : 'normal', total: Math.min(1000, Math.max(6, num(s.total))), host: String(s.host), prize: s.prize === 'bingo' ? 'bingo' : 'quina', open: !!s.open, ok: !!s.ok,
     drawn: [...new Set(balls)], note: s.note ? { k: num(s.note.k), id: String(s.note.id), n: cleanName(s.note.n) } : null,
     wins: (s.wins || []).slice(0, 2).map(w => ({ t: w.t === 'bingo' ? 'bingo' : 'quina', id: String(w.id), n: cleanName(w.n), card: num(w.card), no: num(w.no), ball: num(w.ball), at: num(w.at) })),
     players: (s.players || []).slice(0, 200).map(p => ({ id: String(p.id), n: cleanName(p.n), f: cleanFull(p.f), c: (Array.isArray(p.c) ? p.c : []).filter(isCard).slice(0, MAX_CARDS), p: num(p.p), off: !!p.off, rd: !!p.rd, in: !!p.in, m: num(p.m) })),
@@ -192,7 +192,6 @@ function onState(raw) {
   const me = S.players.find(p => p.id === net.me);
   if (!me) { S = old; return; }
   const fresh = !old || old.round !== S.round, playing = S.phase === 'play' && me.in;
-  if (S.ms) goAt = Date.now() + S.ms;
   if (S.ok && !(old && old.ok)) tone([520, 660, 780], 0.12);
   if (old && old.host !== S.host && S.host === net.me && S.phase !== 'play') toast('Agora é você quem inicia a partida.');
   if (old && old.phase !== 'play' && S.phase === 'play' && !me.in) toast('A rodada começou sem você. Fique pronto para a próxima.');
@@ -291,17 +290,14 @@ function paint() {
     b.classList.toggle('sim', !dono && eu.rd);
     if (dono) b.removeAttribute('aria-pressed'); else b.setAttribute('aria-pressed', eu.rd);
     b.textContent = dono ? 'Iniciar partida' : eu.rd ? 'Pronto! Tocar desfaz' : 'Estou pronto';
-    const secs = Math.max(1, Math.ceil((goAt - Date.now()) / 1000));
     const names = late.slice(0, 3).map(p => p.id === net.me ? 'você' : p.n).join(', ') + (late.length > 3 ? ` e mais ${late.length - 3}` : '');
     $('espera').textContent = running ? 'Tem rodada em andamento. Escolha sua cartela e entre na próxima.'
       : people.length < 2 ? 'Só tem você na mesa. Convide mais gente para poder iniciar.'
-      : dono ? (S.all ? 'Todo mundo pronto. Pode iniciar!'
-        : S.ok ? `Pode iniciar. Fica para a próxima: ${names}.`
+      : dono ? (S.ok ? 'Todo mundo pronto. Pode iniciar!'
         : !tem ? 'Escolha sua cartela. Você inicia quando todos estiverem prontos.'
-        : `Falta ficar pronto: ${names}.` + (S.ms ? ` Em ${secs} s você pode iniciar assim mesmo.` : ''))
-        + (S.ok && S.ms ? ` Em ${secs} s a vez de iniciar passa para outra pessoa.` : '')
+        : `Falta ficar pronto: ${names}.`)
       : !tem ? 'Escolha sua cartela e aperte "Estou pronto".'
-      : !eu.rd ? 'Aperte "Estou pronto" para jogar.' + (S.ok ? ' A partida já pode começar sem você.' : S.ms ? ` Em ${secs} s ela pode começar sem você.` : '')
+      : !eu.rd ? 'Aperte "Estou pronto" para a partida poder começar.'
       : S.ok ? `Tudo certo! Esperando ${boss ? boss.n : 'quem criou a mesa'} iniciar.`
       : `Falta ficar pronto: ${names}.`;
   }
@@ -422,7 +418,7 @@ $('pronto').onclick = e => {
 $('denovo').onclick = () => { if (!S) return; done = S.round; show('sala'); paint(); };
 const turn = d => { if (!S) return; const all = Math.ceil(S.total / 6); page = (page + d + all) % all; paint(); };
 $('antes').onclick = () => turn(-1); $('depois').onclick = () => turn(1);
-setInterval(() => { if (S && S.ms && view === 'sala') paint(); }, 250);
+
 $('ritmo').onchange = e => { net.send({ t: 'speed', v: e.target.value }); e.target.blur(); };
 $('copiar').onclick = async () => { try { await navigator.clipboard.writeText(inviteText); toast('Convite copiado.'); } catch { toast(inviteText); } };
 $('sair').onclick = () => leave();

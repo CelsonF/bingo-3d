@@ -36,14 +36,13 @@ test('quem criou inicia, só com duas pessoas ou mais e todas prontas', () => {
   pick(g, 'b', 4); assert.equal(vai('a'), 'lobby', 'falta a Bia');
   ready(g, 'b'); assert.ok(g.state().ok); assert.equal(vai('b'), 'lobby', 'a Bia não criou a mesa');
   g.join('c', { n: 'Caio' }); assert.equal(vai('a'), 'lobby', 'quem chega também precisa ficar pronto');
-  assert.equal(g.state().ms, 0, 'sala fechada não tem prazo');
   g.leave('c'); g.act('b', { t: 'speed', v: 'rapida' }); assert.equal(g.speed, 'normal');
   assert.equal(vai('a'), 'play'); assert.ok(g.players.every(p => p.in));
   g.stop();
 });
 
-test('quem criou a sala fechada volta a mandar nela', () => {
-  const g = new Game({ code: 'TESTE' });
+test('quem criou a mesa volta a mandar nela, também no salão', () => {
+  const g = new Game({ code: 'SALAO', open: true });
   g.join('a', ana); g.join('b', bia); g.leave('a'); assert.equal(g.host, 'b');
   g.join('a2', ana); assert.equal(g.host, 'a2');
 });
@@ -122,19 +121,12 @@ test('rodada em que todos saíram termina sozinha; se alguém volta a tempo, con
   g.stop();
 });
 
-test('salão aberto: atrasados têm 30 segundos e, se quem inicia sumir, a vez passa', () => {
+test('salão aberto não tem prazo: sem todos prontos, ninguém inicia', () => {
   const g = new Game({ code: 'SALAO', open: true });
-  const vence = k => { assert.ok(g[k], k); g[k].at = 0; g.run(); };
-  ['a', 'b', 'c', 'd', 'e'].forEach((id, i) => { g.join(id, { n: id }); pick(g, id, i + 1); });
-  ready(g, 'b'); assert.equal(g.state().ms, 0, 'dois de cinco não basta');
-  ready(g, 'c'); let s = g.state(); assert.ok(!s.ok && s.ms > 29000);
-  g.act('a', { t: 'start' }); assert.equal(g.phase, 'lobby');
-  vence('late'); s = g.state(); assert.ok(s.ok && !s.all && s.ms > 29000);
-  vence('pass'); assert.equal(g.host, 'b'); assert.ok(!g.state().players[0].rd);
-  assert.ok(!g.state().ok, 'sem maioria, não inicia'); ready(g, 'd'); vence('late');
-  g.act('b', { t: 'start' }); assert.equal(g.phase, 'play');
-  assert.deepEqual(g.players.filter(p => p.in).map(p => p.id), ['b', 'c', 'd']);
-  g.act('e', { t: 'claim' }); assert.equal(g.note, null, 'quem ficou de fora não grita');
-  ready(g, 'e'); g.end(); assert.ok(g.get('e').rd, 'já pode ficar pronto para a próxima');
+  ['a', 'b', 'c'].forEach((id, i) => { g.join(id, { n: id }); pick(g, id, i + 1); });
+  ready(g, 'b'); assert.equal(g.timers.size, 0);
+  for (const id of ['a', 'b', 'c']) { g.act(id, { t: 'start' }); assert.equal(g.phase, 'lobby'); }
+  ready(g, 'c'); g.act('c', { t: 'start' }); assert.equal(g.phase, 'lobby');
+  g.act('a', { t: 'start' }); assert.equal(g.phase, 'play');
   g.stop();
 });
