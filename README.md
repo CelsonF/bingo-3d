@@ -36,7 +36,9 @@ Quem tiver o endereço entra no salão. Para um grupo restrito, use a sala fecha
 ## Regras
 
 - Cada pessoa entra com nome e apelido, escolhe de 1 a 4 cartelas numeradas na banca e aperta "Estou pronto".
-  Com pelo menos duas pessoas e todas prontas, o sorteio começa em 5 segundos. Só joga quem está online.
+  Com pelo menos duas pessoas e todas prontas, o sorteio começa em 5 segundos.
+- No salão aberto, quando mais da metade está pronta, os outros têm 30 segundos. Quem não ficar pronto entra na próxima.
+  Só joga quem está online.
 - O nome e o apelido aparecem para quem está na mesma mesa.
 - Cartela 5x5 com centro livre. Primeiro vale a quina (linha, coluna ou diagonal, 50 pontos), depois a cartela cheia (200 pontos).
 - Leva quem gritar primeiro. Gritar à toa bloqueia o botão por 6 segundos.

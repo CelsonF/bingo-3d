@@ -32,7 +32,8 @@ input:not([type]),input[maxlength],select{width:100%;min-height:46px;border:2px 
 .dois input{margin-top:5px;font-weight:600}
 #sala{width:min(580px,50vw);padding-bottom:0}
 #sala>*{flex:none}
-#sala #lista{max-height:none}
+#sala #lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));max-height:176px}
+#sala #lista li{justify-content:space-between}
 #banca{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 #banca button{background:#fff;border:3px solid #d9b98a;border-radius:12px;padding:5px;display:grid;gap:4px;opacity:1}
 #banca strong{font:400 16px/1.1 var(--forma);color:var(--chita)}
@@ -60,8 +61,8 @@ ul,ol{list-style:none}
 #lista{display:flex;flex-wrap:wrap;gap:6px;max-height:170px;overflow:auto}
 #lista li{background:#fff;border-radius:10px;padding:5px 11px;font-size:15px;display:flex;gap:8px;max-width:100%}
 #lista span{overflow-wrap:anywhere}
-#lista b{font-size:13px;line-height:22px;color:#6b4a2a}
-#lista .ok b{background:var(--agua);color:#fff;border-radius:6px;padding:0 7px}
+#lista b{font-size:13px;line-height:22px;color:var(--chita);background:#fde3e3;border-radius:6px;padding:0 7px;white-space:nowrap;align-self:start}
+#lista .ok b{background:var(--agua);color:#fff}
 #lista .eu,#placar .eu{background:var(--milho)}
 .par{display:grid;grid-template-columns:1fr 130px;gap:8px;align-items:center}
 #convite{overflow-wrap:anywhere}

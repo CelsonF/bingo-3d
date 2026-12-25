@@ -64,7 +64,7 @@ test('quem cai volta com pontos e cartelas ainda livres', () => {
 
 test('rodada completa: alarme falso, quina, bingo, pontos', () => {
   const g = new Game({ code: 'TESTE' });
-  g.join('a', ana); g.join('b', bia); pick(g, 'a', 1); pick(g, 'a', 2); pick(g, 'b', 3);
+  g.join('a', ana); g.join('b', bia); pick(g, 'a', 1); pick(g, 'a', 2); pick(g, 'b', 3); ready(g, 'a'); ready(g, 'b');
   g.start();
   g.act('b', { t: 'claim' });
   assert.equal(g.note.id, 'b');
@@ -86,7 +86,7 @@ test('anfitrião sai e outro assume; estado cabe na presença da sala (4 KiB)', 
   assert.equal(g.host, 'b');
   for (let i = 0; i < 30; i++) g.join('abcdefghijklmn' + (10 + i), { n: 'çãéõüçãéõüçãéõ', f: 'çãéõüçãéõüçãéõüçãéõüçãéõ', u: 'k' + i });
   assert.equal(g.players.length, 20);
-  g.players.forEach((p, i) => { for (let k = 1; k < 5; k++) pick(g, p.id, i * 5 + k); });
+  g.players.forEach((p, i) => { for (let k = 1; k < 5; k++) pick(g, p.id, i * 5 + k); ready(g, p.id); });
   g.start(); while (g.bag.length) g.tick();
   g.act('b', { t: 'claim' });
   const s = g.state();
@@ -97,7 +97,7 @@ test('anfitrião sai e outro assume; estado cabe na presença da sala (4 KiB)', 
 
 test('outra pessoa continua o sorteio de onde parou', () => {
   const g = new Game({ code: 'TESTE' });
-  g.join('a', ana); g.join('b', bia); pick(g, 'a', 1); pick(g, 'b', 2); g.start();
+  g.join('a', ana); g.join('b', bia); pick(g, 'a', 1); pick(g, 'b', 2); ready(g, 'a'); ready(g, 'b'); g.start();
   for (let i = 0; i < 10; i++) g.tick();
   const r = new Game({ code: 'TESTE', saved: Game.resume(unpack(pack(g.state()))) }); g.stop();
   while (r.bag.length) r.tick();
@@ -108,11 +108,35 @@ test('outra pessoa continua o sorteio de onde parou', () => {
 test('rodada em que todos saíram termina sozinha; se alguém volta a tempo, continua', () => {
   const g = new Game({ code: 'TESTE', open: true });
   const vence = () => { for (const t of g.timers) if (t.at > Date.now() + 15000) t.at = 0; g.run(); };
-  g.join('a', ana); g.join('b', bia); pick(g, 'a', 1); pick(g, 'b', 2); g.start();
+  g.join('a', ana); g.join('b', bia); pick(g, 'a', 1); pick(g, 'b', 2); ready(g, 'a'); ready(g, 'b'); g.start();
   g.leave('a'); g.leave('b'); g.join('a', ana); vence();
   assert.equal(g.phase, 'play');
   g.leave('a'); g.join('c', { n: 'Caio' }); vence();
   assert.equal(g.phase, 'end');
   pick(g, 'c', 1); assert.deepEqual(g.get('c').c, [1], 'a cartela de quem saiu fica livre');
+  g.stop();
+});
+
+test('salão aberto: com a maioria pronta, os atrasados têm 30 segundos e ficam para a próxima', () => {
+  const g = new Game({ code: 'SALAO', open: true });
+  ['a', 'b', 'c', 'd'].forEach((id, i) => { g.join(id, { n: id }); pick(g, id, i + 1); });
+  ready(g, 'a'); ready(g, 'b'); assert.equal(g.state().go, 0, 'metade não basta');
+  ready(g, 'c'); let s = g.state(); assert.ok(s.go > 29000 && s.go <= 30000 && !s.all);
+  g.late.at -= 10000; g.join('e', { n: 'e' }); assert.ok(g.state().go <= 20000, 'quem chega não reinicia o prazo');
+  ready(g, 'c', false); assert.equal(g.state().go, 0, 'sem maioria, o prazo para');
+  ready(g, 'c'); ready(g, 'd'); pick(g, 'e', 9); ready(g, 'e'); s = g.state();
+  assert.ok(s.all && s.go <= 5000, 'todos prontos começa logo');
+  ready(g, 'e', false); s = g.state(); assert.ok(!s.all && s.go > 5000);
+  g.late.at = 0; g.run();
+  assert.equal(g.phase, 'play'); assert.deepEqual(g.players.filter(p => p.in).map(p => p.id), ['a', 'b', 'c', 'd']);
+  g.act('e', { t: 'claim' }); assert.equal(g.note, null, 'quem ficou de fora não grita');
+  ready(g, 'e'); g.end(); assert.ok(g.get('e').rd, 'já pode ficar pronto para a próxima'); assert.equal(g.state().go, 0);
+  g.stop();
+});
+
+test('sala fechada espera todo mundo, sem prazo', () => {
+  const g = new Game({ code: 'TESTE' });
+  ['a', 'b', 'c'].forEach((id, i) => { g.join(id, { n: id }); pick(g, id, i + 1); });
+  ready(g, 'a'); ready(g, 'b'); assert.equal(g.state().go, 0);
   g.stop();
 });

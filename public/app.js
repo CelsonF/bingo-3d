@@ -89,13 +89,14 @@ function playSocket(first) {
 function clock(fn) { // continua batendo mesmo com a aba em segundo plano
   try {
     const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),500)'], { type: 'text/javascript' })));
-    w.onmessage = fn; return () => w.terminate();
+    let t; w.onmessage = fn; w.onerror = () => { t = t || setInterval(fn, 500); };
+    return () => { w.terminate(); clearInterval(t); };
   } catch { const t = setInterval(fn, 500); return () => clearInterval(t); }
 }
 async function playRoom(room, code, who, hall, create) {
   toast('Procurando a mesa…');
   const r = await room.join('mesa-' + code.toLowerCase()), born = Date.now(), seen = {};
-  let game = null, epoch = 0, last = null, raw = null, lost = born, q = [], k = 0;
+  let game = null, epoch = 0, last = null, raw = null, lost = born, q = [], k = Date.now(); // k só cresce, mesmo para quem sai e volta
   const me = net = {
     kind: 'room', me: null, code, hall,
     send(a) { if (game) return game.act(me.me, a); q = [...q, { ...a, k: ++k }].slice(-8); r.presence({ q }).catch(() => {}); },
@@ -179,7 +180,7 @@ function clean(s) {
   const num = n => Number(n) || 0, balls = Array.isArray(s.drawn) ? s.drawn.filter(n => Number.isInteger(n) && n > 0 && n < 76) : [];
   return {
     code: String(s.code || '').slice(0, 5), phase: ['lobby', 'play', 'end'].includes(s.phase) ? s.phase : 'lobby', round: num(s.round), seed: String(s.seed).slice(0, 20),
-    speed: Object.hasOwn(SPEEDS, s.speed) ? s.speed : 'normal', total: Math.min(1000, Math.max(6, num(s.total))), host: String(s.host), prize: s.prize === 'bingo' ? 'bingo' : 'quina', open: !!s.open, go: !!s.go,
+    speed: Object.hasOwn(SPEEDS, s.speed) ? s.speed : 'normal', total: Math.min(1000, Math.max(6, num(s.total))), host: String(s.host), prize: s.prize === 'bingo' ? 'bingo' : 'quina', open: !!s.open, go: Math.min(60000, Math.max(0, num(s.go))), all: !!s.all,
     drawn: [...new Set(balls)], note: s.note ? { k: num(s.note.k), id: String(s.note.id), n: cleanName(s.note.n) } : null,
     wins: (s.wins || []).slice(0, 2).map(w => ({ t: w.t === 'bingo' ? 'bingo' : 'quina', id: String(w.id), n: cleanName(w.n), card: num(w.card), no: num(w.no), ball: num(w.ball), at: num(w.at) })),
     players: (s.players || []).slice(0, 200).map(p => ({ id: String(p.id), n: cleanName(p.n), f: cleanFull(p.f), c: (Array.isArray(p.c) ? p.c : []).filter(isCard).slice(0, MAX_CARDS), p: num(p.p), off: !!p.off, rd: !!p.rd, in: !!p.in, m: num(p.m) })),
@@ -191,7 +192,9 @@ function onState(raw) {
   const me = S.players.find(p => p.id === net.me);
   if (!me) { S = old; return; }
   const fresh = !old || old.round !== S.round, playing = S.phase === 'play' && me.in;
-  if (S.go && !(old && old.go)) { goAt = Date.now() + 5000; tone([520, 660, 780], 0.12); }
+  if (S.go) goAt = Date.now() + S.go;
+  if (S.go && !(old && old.go && old.all === S.all)) tone([520, 660, 780], 0.12);
+  if (old && old.phase !== 'play' && S.phase === 'play' && !me.in) toast('A rodada começou sem você. Fique pronto para a próxima.');
   if (playing && (fresh || view !== 'play')) {
     clearTimeout(endTimer);
     show('play');
@@ -277,11 +280,12 @@ function paint() {
       inviteText = hall ? 'Vem jogar bingo comigo! Abra a página e toque em Entrar no salão.' : `Vem jogar bingo comigo! O código da sala é ${S.code}.`;
       $('convite').textContent = hall ? 'Quem abrir esta página e tocar em Entrar no salão cai nesta mesa.' : `Passe o código ${S.code} para quem você quer na mesa.`;
     }
-    $('gente').textContent = people.length === 1 ? 'Na mesa, por enquanto só você' : `Na mesa, ${people.length} jogadores`;
+    $('gente').textContent = `Conectados: ${people.length}` + (S.phase === 'play' ? '' : `, prontos: ${people.filter(p => p.rd).length}`);
     const running = S.phase === 'play';
-    $('lista').replaceChildren(...people.map(p => {
-      const e = li(p.f && p.f !== p.n ? `${p.n} (${p.f})` : p.n, p.id === net.me, running && p.in ? 'jogando' : p.rd ? 'pronto' : p.c.length ? 'escolheu' : 'escolhendo');
-      if (p.rd) e.classList.add('ok'); return e;
+    const rank = p => p.id === net.me ? 0 : p.rd ? 2 : 1; // você, depois quem falta, depois os prontos
+    $('lista').replaceChildren(...people.slice().sort((a, b) => rank(a) - rank(b)).map(p => {
+      const e = li(p.f && p.f !== p.n ? `${p.n} (${p.f})` : p.n, p.id === net.me, running && p.in ? 'jogando' : p.rd ? 'pronto' : 'não pronto');
+      if (p.rd || (running && p.in)) e.classList.add('ok'); return e;
     }));
     $('regras').hidden = running || !canRun();
     if (document.activeElement !== $('ritmo')) $('ritmo').value = S.speed;
@@ -289,12 +293,15 @@ function paint() {
     const b = $('pronto'), late = people.filter(p => !p.rd);
     b.disabled = !eu.c.length; b.classList.toggle('sim', eu.rd); b.setAttribute('aria-pressed', eu.rd);
     b.textContent = eu.rd ? 'Pronto! Tocar desfaz' : 'Estou pronto';
-    $('espera').textContent = S.go ? `Todo mundo pronto! Começa em ${Math.max(1, Math.ceil((goAt - Date.now()) / 1000))}…`
+    const secs = Math.max(1, Math.ceil((goAt - Date.now()) / 1000));
+    const names = late.slice(0, 3).map(p => p.n).join(', ') + (late.length > 3 ? ` e mais ${late.length - 3}` : '');
+    $('espera').textContent = S.go && S.all ? `Todo mundo pronto! Começa em ${secs}…`
+      : S.go ? `Começa em ${secs} s. ` + (eu.rd ? `Quem não estiver pronto fica para a próxima: ${names}.` : eu.c.length ? 'Aperte "Estou pronto" para jogar esta rodada.' : 'Escolha uma cartela e aperte "Estou pronto".')
       : running ? 'Tem rodada em andamento. Escolha sua cartela e entre na próxima.'
       : !eu.c.length ? 'Escolha uma cartela para poder ficar pronto.'
       : !eu.rd ? 'O bingo começa quando todo mundo estiver pronto.'
-      : people.length < 2 ? 'Só falta mais gente: mande o convite para alguém.'
-      : `Prontos: ${people.length - late.length} de ${people.length}. Falta ${late.map(p => p.n).join(', ')}.`;
+      : people.length < 2 ? 'Você está pronto, mas só tem você na mesa. Precisa de mais uma pessoa pronta: mande o convite.'
+      : `Prontos: ${people.length - late.length} de ${people.length}. Falta ${names}.`;
   }
   if (view === 'fim') {
     const w = S.wins.find(x => x.t === 'bingo'), q = S.wins.find(x => x.t === 'quina');
