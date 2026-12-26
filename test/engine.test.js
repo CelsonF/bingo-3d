@@ -184,3 +184,9 @@ test('física: as bolas ficam dentro do globo, não se atravessam e param quando
   for (let i = 0; i < 720; i++) f.passo(0);
   conferir('parado'); assert.ok(L.reduce((s, b) => s + Math.hypot(...b.v), 0) / 75 < 0.03, 'sem tremer');
 });
+
+test('reações: só as da lista', () => {
+  const { isReacao, REACOES } = require('../public/engine.js');
+  assert.ok(isReacao(0) && isReacao(REACOES.length - 1));
+  for (const v of [-1, REACOES.length, 1.5, '0', null, undefined, '<b>', {}]) assert.ok(!isReacao(v), String(v));
+});

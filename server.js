@@ -6,7 +6,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { randomUUID } = require('node:crypto');
 const { WebSocketServer } = require('ws');
-const { Game, TIRADO, newCode } = require('./public/engine.js');
+const { Game, TIRADO, REACAO_MS, isReacao, newCode } = require('./public/engine.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_ROOMS = 500;
@@ -18,6 +18,11 @@ const HALL = 'SALAO'; // a partida aberta, onde cai todo mundo que está na rede
 const FILES = {
   '/': ['index.html', 'text/html'],
   '/style.css': ['style.css', 'text/css'],
+  '/manifest.webmanifest': ['manifest.webmanifest', 'text/json'],
+  '/icone-180.png': ['icone-180.png', 'image/png'],
+  '/icone-192.png': ['icone-192.png', 'image/png'],
+  '/icone-512.png': ['icone-512.png', 'image/png'],
+  '/convite.jpg': ['convite.jpg', 'image/jpeg'],
   '/fisica.js': ['fisica.js', 'text/javascript'],
   '/gravador.js': ['gravador.js', 'text/javascript'],
   '/engine.js': ['engine.js', 'text/javascript'],
@@ -57,6 +62,23 @@ for (const [url, [name, type]] of Object.entries(FILES)) {
   cache[url] = { body, gz: type.startsWith('text') ? zlib.gzipSync(body) : null, type: type + (type.startsWith('text') ? '; charset=utf-8' : '') };
 }
 
+cache['/manifest.webmanifest'].type = 'application/manifest+json; charset=utf-8';
+
+/* O que o WhatsApp mostra ao receber o link e o que o celular usa para instalar. O endereço precisa ser completo. */
+function pagina(req) {
+  const host = String(req.headers.host || ''), local = /^[\w.-]+(:\d+)?$|^\[[\da-f:]+\](:\d+)?$/i.test(host) ? host : 'localhost';
+  const base = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${local}`;
+  const sala = (/[?&]sala=([A-Za-z0-9]{5})(?:&|$)/.exec(req.url) || [])[1];
+  const titulo = sala ? `Bingo 3D: te chamaram para a sala ${sala.toUpperCase()}` : 'Bingo 3D: vem jogar com a gente';
+  const og = { 'og:type': 'website', 'og:site_name': 'Bingo 3D', 'og:locale': 'pt_BR', 'og:title': titulo,
+    'og:description': 'Bingo online com globo em 3D e locutor mineiro. É só abrir, pôr seu nome e pegar uma cartela.',
+    'og:url': base + (sala ? `/?sala=${sala.toUpperCase()}` : '/'), 'og:image': base + '/convite.jpg', 'og:image:width': 1200, 'og:image:height': 630 };
+  const tags = Object.entries(og).map(([k, v]) => `<meta property="${k}" content="${String(v).replace(/[&"<>]/g, c => `&#${c.charCodeAt(0)};`)}">`);
+  tags.push('<meta name="twitter:card" content="summary_large_image">', '<meta name="theme-color" content="#0c2a3b">', '<link rel="manifest" href="manifest.webmanifest">',
+    '<link rel="icon" href="icone-192.png">', '<link rel="apple-touch-icon" href="icone-180.png">', '<meta name="apple-mobile-web-app-title" content="Bingo 3D">');
+  return Buffer.from(cache['/'].body.toString().replace('</head>', () => tags.join('\n') + '\n</head>'));
+}
+
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/ping') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
@@ -67,11 +89,12 @@ const server = http.createServer((req, res) => {
   if (url === '/salas') return res.writeHead(200, { ...HEADERS, 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(salas()));
   const file = Object.hasOwn(cache, url) && cache[url];
   if (!file) return res.writeHead(404, HEADERS).end();
+  const body = url === '/' ? pagina(req) : file.body;
   const gz = file.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   res.writeHead(200, {
     ...HEADERS, 'content-type': file.type, vary: 'accept-encoding', ...(gz && { 'content-encoding': 'gzip' }),
-    'cache-control': /^\/vendor\/|\.mp3$/.test(url) ? 'public, max-age=604800' : 'no-cache',
-  }).end(req.method === 'HEAD' ? undefined : gz ? file.gz : file.body);
+    'cache-control': /^\/vendor\/|\.(mp3|png|jpg)$/.test(url) ? 'public, max-age=604800' : 'no-cache',
+  }).end(req.method === 'HEAD' ? undefined : !gz ? body : url === '/' ? zlib.gzipSync(body) : file.gz);
 });
 
 /* código -> { game, seats: Map(chave secreta -> { id, ws }), idle } */
@@ -105,6 +128,18 @@ function openRoom(code, per, pub) {
       }, 40);
     },
   });
+  /* Reações: vão à parte do estado, juntas e no máximo 12 por vez. */
+  let fila = [];
+  room.reagir = (seat, v) => {
+    const p = room.game.get(seat.id), now = Date.now();
+    if (!p || p.off || !isReacao(v) || now < (seat.reage || 0)) return;
+    seat.reage = now + REACAO_MS - 200;
+    if (fila.push([seat.id, v]) > 1) return;
+    setTimeout(() => {
+      const msg = JSON.stringify({ t: 'reac', L: fila.slice(0, 12) }); fila = [];
+      for (const { ws } of room.seats.values()) if (ws && ws.readyState === 1 && ws.bufferedAmount < 1e5) ws.send(msg);
+    }, 150);
+  };
   rooms.set(code, room);
   return room;
 }
@@ -162,6 +197,7 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (m.t === 'act') room.game.act(seat.id, m.a);
+    if (m.t === 'reac') room.reagir(seat, m.v);
   });
 
   ws.on('close', () => {

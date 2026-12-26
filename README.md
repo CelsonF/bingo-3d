@@ -34,6 +34,9 @@ instância só; reiniciar encerra as partidas.
 Quem tiver o endereço entra no salão. Também dá para criar salas: as abertas aparecem
 na lista da página inicial, com o apelido de quem criou; as fechadas só abrem com o código.
 
+O link de convite (`/?sala=ABCDE`) mostra imagem e título no WhatsApp. O endereço usado ali vem de `PUBLIC_URL`, de
+`RENDER_EXTERNAL_URL` (o Render já preenche) ou do próprio pedido.
+
 ## Regras
 
 - Cada pessoa entra com nome e apelido, escolhe suas cartelas numeradas na banca (dá para desmarcar) e aperta "Estou pronto".
@@ -46,6 +49,7 @@ na lista da página inicial, com o apelido de quem criou; as fechadas só abrem 
 - O nome e o apelido aparecem para quem está na mesma mesa.
 - Cartela 5x5 com centro livre. Primeiro vale a quina (linha, coluna ou diagonal, 50 pontos), depois a cartela cheia (200 pontos).
 - Leva quem gritar primeiro. Gritar à toa bloqueia o botão por 6 segundos.
+- Durante a partida e no resultado, cada pessoa pode mandar reações prontas, uma a cada 1,2 s. Não há texto livre.
 - O servidor sorteia as bolas e confere os prêmios. Os pontos são só de brincadeira.
 
 ## Arquivos
@@ -58,4 +62,5 @@ na lista da página inicial, com o apelido de quem criou; as fechadas só abrem 
 - `public/gravador.js`: estúdio para gravar a voz de uma pessoa
 - `public/app.js`: telas, som e conexão
 - `public/voz/`: o locutor, um áudio por número (para trocar pela sua voz, veja `voz/LEIAME.md`)
+- `public/manifest.webmanifest`, `icone-*.png`, `convite.jpg`: instalar no celular e a imagem do link no WhatsApp
 - `npm test`: testes das regras

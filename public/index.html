@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Bingo 3D</title>
-<meta name="claude:search" content="Bingo online em 3D com locutor de sotaque e humor mineiros: globo de arame com manivela sorteando 75 bolas, cartelas 5x5 marcadas com fichas e tabuleiro de encaixe em um salão de bingo. Cada pessoa entra com nome e apelido, escolhe sua cartela numerada na banca e aperta Pronto; quando todos estão prontos, quem criou a mesa inicia o sorteio. Tem salão aberto e também sala com código. Jogo multijogador de 75 bolas, valendo quina e cartela cheia.">
+<meta name="claude:search" content="Bingo online em 3D com locutor de sotaque e humor mineiros: globo de arame com manivela sorteando 75 bolas, cartelas 5x5 marcadas com fichas e tabuleiro de encaixe em um salão de bingo. Cada pessoa entra com nome e apelido, escolhe sua cartela numerada na banca e aperta Pronto; quando todos estão prontos, quem criou a mesa inicia o sorteio. Tem salão aberto, lista de salas abertas e sala fechada com código, e reações entre os jogadores. Jogo multijogador de 75 bolas, valendo quina e cartela cheia.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -22,6 +22,7 @@
 <main id="menu" class="papel">
   <h1>Bingo 3D</h1>
   <p>Setenta e cinco bolas, um globo e um locutor mineiro cheio de graça. Vale a quina, depois a cartela cheia.</p>
+  <div id="convidado" hidden><p id="convidadoP"></p><button id="aceitar" class="forte" type="button" disabled>Entrar na sala</button></div>
   <div class="dois">
     <label for="nome">Nome<input id="nome" maxlength="24" autocomplete="name" placeholder="Seu nome"></label>
     <label for="apelido0">Apelido<input id="apelido0" maxlength="14" autocomplete="nickname" placeholder="Como te chamam"></label>
@@ -53,6 +54,7 @@
     </fieldset>
     <button class="forte">Criar e entrar</button>
   </form>
+  <button id="instalar" class="claro" type="button" hidden>Pôr na tela inicial</button>
   <div class="dois"><button id="como" class="fino" type="button">Como jogar</button><button id="gravar" class="fino" type="button">Gravar a voz</button></div>
 </main>
 
@@ -81,12 +83,15 @@
 <section id="fim" class="papel" aria-live="polite">
   <h2 id="fimTitulo"></h2>
   <p id="fimTexto"></p>
+  <div id="zoeiraFim" class="zoeiras" role="group" aria-label="Reagir"></div>
   <div id="resultado"><div id="fimCartela" aria-hidden="true"></div><ol id="placar"></ol></div>
   <button id="denovo" class="forte">Jogar de novo</button>
   <small id="fimEspera"></small>
 </section>
 
 <section id="canto" aria-live="polite"><div id="chamada"><b id="bola"></b><div id="ultimas" aria-label="Bolas anteriores"></div></div><span id="apelido"></span><ul id="perto"></ul></section>
+<div id="baloes" aria-hidden="true"></div>
+<div id="zoeiras" class="zoeiras" role="group" aria-label="Reagir" hidden></div>
 <p id="faixa" role="status"></p>
 <p id="aviso" role="status"></p>
 
@@ -117,6 +122,7 @@
 
 <footer>
   <label id="autoL"><input type="checkbox" id="auto"><span></span>Marcar sozinho</label>
+  <button id="reagir" type="button" aria-label="Reagir" aria-expanded="false" aria-controls="zoeiras">😂</button>
   <button id="grito" class="forte">Quina!</button>
 </footer>
 

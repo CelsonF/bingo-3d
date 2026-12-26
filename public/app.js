@@ -1,7 +1,7 @@
 /* Telas, sons e conexão. As regras estão em engine.js e o 3D em scene.js. */
 {
 const $ = id => document.getElementById(id);
-const { Game, TIRADO, SPEEDS, LINES, POINTS, MAX_CARDS, cardNo, cardsOf, letterOf, cleanName, cleanFull, isCard, isPer, pack, unpack, newCode } = Bingo;
+const { Game, TIRADO, REACOES, REACAO_MS, isReacao, SPEEDS, LINES, POINTS, MAX_CARDS, cardNo, cardsOf, letterOf, cleanName, cleanFull, isCard, isPer, pack, unpack, newCode } = Bingo;
 const store = { get(k) { try { return localStorage.getItem('bingo.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('bingo.' + k, v); } catch {} } };
 let scene, net = null, online = null, S = null, view = 'menu', auto = store.get('auto') === '1', voz = store.get('voz') !== '0', lockUntil = 0, inviteText = '', lanUrls = [];
 let done = 0, page = -1; // resultado já visto, página da banca
@@ -35,7 +35,7 @@ function clique(tipo) {
 
 /* O locutor: gravações em voz/, uma por número, mais as falas de começo e fim. falas.json traz o texto de cada uma. */
 const VERSAO = '2', clipes = new Map();
-let falas = {}, tocando = null, vez = 0;
+let falas = {}, tocando = null, falando = false, vez = 0;
 const lerFalas = fetch('voz/falas.json').then(r => r.json()).then(j => { falas = j; }).catch(() => {});
 const zoeira = n => { const meu = window.Vozes && Vozes.get(String(n)); return meu ? meu.texto : falas[n] ? String(falas[n]) : ''; };
 function clipe(k) {
@@ -48,11 +48,11 @@ async function baixarVoz() { // aos poucos, para não atrasar a entrada no salã
   const fila = Object.keys(falas).sort((a, b) => isNaN(b) - isNaN(a));
   await Promise.all([1, 2, 3, 4].map(async () => { while (fila.length) await clipe(fila.shift()).catch(() => {}); }));
 }
-function calar() { vez++; try { tocando && tocando.stop(); } catch {} tocando = null; try { speechSynthesis.cancel(); } catch {} }
+function calar() { vez++; falando = false; try { tocando && tocando.stop(); } catch {} tocando = null; try { speechSynthesis.cancel(); } catch {} }
 /* Fala uma ou mais gravações em sequência; se não der, usa a voz do aparelho. */
 async function say(chaves, reserva) {
   if (!voz) return;
-  calar(); const minha = vez, inicio = performance.now();
+  calar(); falando = true; const minha = vez, inicio = performance.now();
   try {
     audio();
     for (const k of chaves) {
@@ -65,8 +65,10 @@ async function say(chaves, reserva) {
       if (meu) f.start(0, meu.ini, meu.fim - meu.ini); else f.start();
       await fim; if (vez !== minha) return;
     }
+    falando = false;
   } catch {
     if (vez !== minha) return;
+    falando = false;
     try { const u = new SpeechSynthesisUtterance(reserva); u.lang = 'pt-BR'; speechSynthesis.speak(u); } catch {}
   }
 }
@@ -77,7 +79,7 @@ function playSocket(first) {
   // sinal de vida: algumas hospedagens gratuitas dormem se ninguém manda nada
   const beat = setInterval(() => ws.readyState === 1 && ws.send('{"t":"oi"}'), 60000);
   let ws, tries = 0, closed = false, code = first.code;
-  const me = net = { kind: 'ws', me: null, code, send: a => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'act', a })), close() { closed = true; clearInterval(beat); ws.close(); } };
+  const me = net = { kind: 'ws', me: null, code, send: a => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'act', a })), reage: v => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'reac', v })), close() { closed = true; clearInterval(beat); ws.close(); } };
   const seat = c => { try { return sessionStorage.getItem('bingo.' + c) || ''; } catch { return ''; } };
   (function open() {
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
@@ -87,6 +89,7 @@ function playSocket(first) {
       if (m.t === 'error') { closed = true; leave(m.text); }
       if (m.t === 'you') { tries = 0; me.me = m.id; code = me.code = m.code; try { sessionStorage.setItem('bingo.' + code, m.key); } catch {} }
       if (m.t === 'state' && net === me) onState(m.s);
+      if (m.t === 'reac' && net === me && Array.isArray(m.L)) for (const [id, v] of m.L.slice(0, 12)) if (id !== me.me) balao(id, v);
     };
     ws.onclose = () => {
       if (closed || net !== me) return;
@@ -109,10 +112,12 @@ async function playRoom(room, code, who, hall, create, tipo = {}) {
   toast('Procurando a mesa…');
   const r = await room.join('mesa-' + code.toLowerCase()), born = Date.now(), seen = {};
   let game = null, epoch = 0, last = null, raw = null, lost = born, q = [], k = Date.now(); // k só cresce, mesmo para quem sai e volta
+  const reagiu = new Map(); // última reação vista de cada pessoa
   let fora = new Set(), sentei = false; // quem foi tirado da mesa e ainda não saiu da sala; se eu já apareci na mesa
   const me = net = {
     kind: 'room', me: null, code, hall,
     send(a) { if (game) return game.act(me.me, a); q = [...q, { ...a, k: ++k }].slice(-8); r.presence({ q }).catch(() => {}); },
+    reage(v) { r.presence({ z: [Date.now(), v] }).catch(() => {}); },
     close() { stopClock(); if (game) game.stop(); room.presence({ mesa: null, sala: null }).catch(() => {}); r.leave(); },
   };
   let dito = 'null';
@@ -139,6 +144,11 @@ async function playRoom(room, code, who, hall, create, tipo = {}) {
     if (!mine) return;
     me.me = mine.peer;
     const others = here.filter(p => !p.sameTab);
+    for (const p of others) { // reações vão pela presença de cada um, sem passar por quem sorteia
+      const [t, v] = Array.isArray(p.presence.z) ? p.presence.z : [0], antes = reagiu.get(p.peer);
+      if (antes === undefined) reagiu.set(p.peer, t);
+      else if (t !== antes) { reagiu.set(p.peer, t); balao(p.peer, v); }
+    }
     const top = others.filter(p => p.presence.h > 0 && p.presence.s).sort((a, b) => b.presence.h - a.presence.h || (a.peer < b.peer ? -1 : 1))[0];
     if (game && top && (top.presence.h > epoch || (top.presence.h === epoch && top.peer < me.me))) { // já tem outra pessoa sorteando
       game.stop(); game = null; r.presence({ h: null, s: null }).catch(() => {}); anunciar();
@@ -178,8 +188,9 @@ async function playRoom(room, code, who, hall, create, tipo = {}) {
   r.onPeers(look, () => net === me && leave('A sala fechou.'));
 }
 
+const chamado = ((location.search + location.hash).match(/(?:[?&]sala=|#sala-)([A-Za-z0-9]{5})(?![A-Za-z0-9])/) || [, ''])[1].toUpperCase(); // veio por um convite
 async function connect() {
-  const ready = o => { online = o; for (const id of ['salao', 'criar', 'entrar']) $(id).disabled = false; };
+  const ready = o => { online = o; for (const id of ['salao', 'criar', 'entrar', 'aceitar']) $(id).disabled = false; };
   if (window.claude && window.claude.use) {
     $('rede').textContent = 'Procurando o salão…';
     const room = await window.claude.use('room');
@@ -205,7 +216,7 @@ async function connect() {
       } catch {}
     };
     await ver(); setInterval(ver, 4000); document.addEventListener('visibilitychange', ver); verSalas = ver;
-    const c = location.hash.match(/^#sala-([A-Za-z0-9]{5})$/); if (c) $('codigo').value = c[1].toUpperCase();
+    if (chamado) { $('convidadoP').textContent = `Te chamaram para a sala ${chamado}. Ponha seu nome e entre.`; $('convidado').hidden = false; $('salao').className = 'claro'; }
   } catch { $('rede').textContent = 'Não achei o servidor do bingo. Recarregue a página daqui a pouco.'; }
 }
 
@@ -238,7 +249,41 @@ function clean(s) {
     players: (s.players || []).slice(0, 200).map(p => ({ id: String(p.id), n: cleanName(p.n), f: cleanFull(p.f), c: (Array.isArray(p.c) ? p.c : []).filter(isCard).slice(0, MAX_CARDS), p: num(p.p), off: !!p.off, rd: !!p.rd, in: !!p.in, m: num(p.m) })),
   };
 }
-let myCards = [], endTimer, espera = null;
+let myCards = [], endTimer, espera = null, porUma = '';
+const vibra = p => { try { navigator.vibrate && navigator.vibrate(p); } catch {} }; // iPhone não tem
+/* A tela não apaga na mesa nem na partida. O navegador solta a trava quando a aba some; ao voltar, pede de novo. */
+let acesa = null, pedindo = false;
+async function manterAcesa() {
+  const quer = view !== 'menu' && !document.hidden;
+  if (!quer) { if (acesa) { acesa.release().catch(() => {}); acesa = null; } return; }
+  if (acesa || pedindo || !navigator.wakeLock) return;
+  pedindo = true;
+  try { const t = acesa = await navigator.wakeLock.request('screen'); t.addEventListener('release', () => { if (acesa === t) acesa = null; }); } catch {}
+  pedindo = false; if (view === 'menu') manterAcesa();
+}
+document.addEventListener('visibilitychange', manterAcesa);
+
+/* ---------- reações ---------- */
+const risada = k => falas[k] || (window.Vozes && Vozes.get(k)) ? [k] : []; // só se alguém gravou
+let reagi = 0;
+function balao(id, v) {
+  const p = S && S.players.find(x => x.id === id && !x.off);
+  if (!p || !isReacao(v) || (view !== 'play' && view !== 'fim')) return;
+  const box = $('baloes'), e = document.createElement('p'), n = document.createElement('small'), t = document.createElement('b');
+  n.textContent = id === net.me ? 'Você' : p.n; t.textContent = REACOES[v]; if (v < 4) e.className = 'cara'; e.append(n, t);
+  while (box.children.length > 3) box.firstChild.remove();
+  box.append(e); setTimeout(() => e.remove(), 3200); tone([700, 940], 0.04, 'sine', 0.06);
+  if (v === 0 && !falando && risada('risada').length) say(['risada'], '');
+}
+function fecharZoeiras() { $('zoeiras').hidden = true; $('reagir').setAttribute('aria-expanded', 'false'); }
+function reagir(v) {
+  fecharZoeiras(); if (!net || Date.now() - reagi < REACAO_MS) return;
+  reagi = Date.now(); net.reage(v); balao(net.me, v);
+}
+for (const box of [$('zoeiras'), $('zoeiraFim')]) box.append(...REACOES.map((r, v) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = r; if (v < 4) { b.className = 'cara'; b.setAttribute('aria-label', ['Risada', 'Palmas', 'Susto', 'Choro'][v]); } b.onclick = () => reagir(v); return b; }));
+$('reagir').onclick = () => { const abrir = $('zoeiras').hidden; $('zoeiras').hidden = !abrir; $('reagir').setAttribute('aria-expanded', abrir); };
+addEventListener('pointerdown', e => { if (!e.target.closest('#zoeiras,#reagir')) fecharZoeiras(); });
+
 const vistas = () => espera ? S.drawn.slice(0, -1) : S.drawn;
 /* A bola sai do globo antes de ser cantada: a tela só mostra o número quando ela chega. */
 function sortear() {
@@ -250,6 +295,9 @@ function revelar() {
   clearTimeout(espera); espera = null;
   if (!S || view !== 'play') return;
   announce(); if (auto) markAll(); paintPlay();
+  const eu = S.players.find(p => p.id === net.me), minha = myCards.some(c => c.includes(S.drawn[S.drawn.length - 1]));
+  if (eu && eu.m === 1 && porUma !== S.round + S.prize) { porUma = S.round + S.prize; vibra([60, 60, 60, 60, 160]); toast('Falta só um!'); }
+  else if (minha) vibra([45]);
 }
 function onState(raw) {
   const old = S; S = clean(raw);
@@ -276,7 +324,7 @@ function onState(raw) {
   if (auto && playing && !espera) markAll();
   if (!fresh && me.in && S.wins.length > old.wins.length) { revelar(); won(S.wins[S.wins.length - 1]); }
   if (S.note && (!old || !old.note || old.note.k !== S.note.k) && !fresh) {
-    if (S.note.id === net.me) { lockUntil = Date.now() + 6000; setTimeout(paintPlay, 6050); toast(`Alarme falso! Ainda falta${me.m > 1 ? 'm' : ''} ${me.m}.`); tone([200, 140], 0.2, 'sawtooth', 0.07); say(['falso'], 'Alarme falso!'); }
+    if (S.note.id === net.me) { lockUntil = Date.now() + 6000; setTimeout(paintPlay, 6050); toast(`Alarme falso! Ainda falta${me.m > 1 ? 'm' : ''} ${me.m}.`); tone([200, 140], 0.2, 'sawtooth', 0.07); vibra([200]); say(['falso', ...risada('deboche')], 'Alarme falso!'); }
     else toast(`${S.note.n} gritou à toa.`);
   }
   baixarVoz();
@@ -306,11 +354,13 @@ function winningCells(card, has, t) {
 }
 function won(w) {
   const mine = w.id === net.me, word = w.t === 'quina' ? 'Quina' : 'Bingo';
-  const f = $('faixa'); f.textContent = mine ? `${word}! É sua!` : `${word} de ${w.n}!`;
-  f.classList.add('vai'); setTimeout(() => f.classList.remove('vai'), 3300);
-  say(mine ? [w.t, 'ganhou'] : [w.t], mine ? `${word}! Você ganhou!` : `${word}! ${w.n} levou.`);
+  const f = $('faixa'), b = document.createElement('b'), n = document.createElement('span'); b.textContent = word + '!'; n.textContent = mine ? 'É sua!' : w.n;
+  f.replaceChildren(b, n); f.classList.toggle('eu', mine); f.classList.add('vai'); setTimeout(() => f.classList.remove('vai'), 3300);
+  vibra(mine ? [90, 60, 90, 60, 260] : [90]); fecharZoeiras();
+  say([w.t, ...(mine ? ['ganhou'] : []), ...(w.t === 'bingo' ? risada('gargalhada') : [])], mine ? `${word}! Você ganhou!` : `${word}! ${w.n} levou.`);
   tone(mine ? [523, 659, 784, 1047, 1319] : [440, 554, 659], 0.14, 'triangle', 0.15);
-  if (mine) { scene.celebrate(); const c = myCards[w.card]; if (c) scene.glow(w.card, winningCells(c, new Set(S.drawn), w.t)); }
+  scene.celebrate(); // a festa é da mesa toda
+  if (mine) { const c = myCards[w.card]; if (c) scene.glow(w.card, winningCells(c, new Set(S.drawn), w.t)); }
 }
 /* Minhas fichas já fecham o prêmio? */
 function ready() {
@@ -322,7 +372,7 @@ function ready() {
 
 /* ---------- telas ---------- */
 function show(v) {
-  view = v; document.body.dataset.view = v;
+  view = v; document.body.dataset.view = v; fecharZoeiras(); manterAcesa();
   scene.setMode(v === 'play' ? 'play' : 'menu');
   if (v === 'sala' || v === 'menu') scene.clear();
   if (v === 'menu') verSalas();
@@ -340,7 +390,7 @@ function paint() {
     $('salaNome').textContent = hall ? 'Salão aberto' : `Sala ${S.code}`;
     if (net.kind === 'ws') {
       const local = /^(localhost|127\.|\[::1\])/.test(location.hostname), base = local && lanUrls[0] || location.origin;
-      inviteText = hall ? base : `${base}/#sala-${S.code}`;
+      inviteText = hall ? base : `${base}/?sala=${S.code}`;
       $('convite').textContent = (local && !lanUrls[0] ? 'Neste computador: ' : 'Quem quiser jogar é só abrir ') + inviteText;
     } else {
       inviteText = hall ? 'Vem jogar bingo comigo! Abra a página e toque em Entrar no salão.' : `Vem jogar bingo comigo! O código da sala é ${S.code}.`;
@@ -476,11 +526,14 @@ function placeCall(r) {
   const c = $('canto'); area = r;
   c.style.left = r.call.x + 'px'; c.style.top = r.call.y + 'px'; c.style.width = r.call.w + 'px';
   $('chamada').style.height = r.ball + 'px'; $('chamada').style.marginLeft = r.ball + 12 + 'px';
+  const a = $('aviso').style, q = r.board; a.setProperty('--ax', q.x + q.w / 2 + 'px'); a.setProperty('--ay', q.y + q.h / 2 + 'px'); a.setProperty('--aw', q.w + 'px'); // sobre o tabuleiro: não tapa a bola nem a cartela
+  const b = $('baloes').style; b.setProperty('--w', Math.max(120, r.call.x - 20) + 'px'); b.setProperty('--b', innerHeight - r.call.y - r.call.h + 'px');
   placePeople(); paintPlay();
 }
 function placePeople() { // cabe quem couber embaixo da zoeira
   if (area) rows = Math.max(0, Math.min(6, Math.floor((area.call.h - $('perto').offsetTop - 6) / (innerWidth <= 520 ? 26 : 32))));
 }
+const SEM_SALA = 'Não achei essa sala. Confira o código.';
 let toastT;
 // fica = o aviso só some quando a pessoa tocar na tela
 function toast(text, fica) { const a = $('aviso'); a.textContent = text; a.classList.add('vai'); clearTimeout(toastT); toastT = fica ? null : setTimeout(() => a.classList.remove('vai'), 3200); }
@@ -488,6 +541,7 @@ addEventListener('pointerdown', () => { if (toastT === null) $('aviso').classLis
 function leave(text) {
   calar(); clearTimeout(espera); espera = null; const n = net; net = null; S = null; myCards = []; done = 0; page = -1; shelf = ''; leque = ''; gente = ''; tirando = null; clearTimeout(endTimer);
   if (n) try { n.close(); } catch {}
+  $('baloes').replaceChildren(); if (text === SEM_SALA) { $('convidado').hidden = true; $('salao').className = 'forte'; }
   show('menu'); if (text) toast(text, true);
 }
 
@@ -507,6 +561,18 @@ const enter = (code, hall, create, tipo) => busy(async () => {
   await playRoom(online.room, code, w, hall, create, tipo);
 });
 $('salao').onclick = () => enter('SALAO', true);
+$('aceitar').onclick = () => enter(chamado, chamado === 'SALAO');
+/* Instalar como aplicativo: o Android oferece; no iPhone é pelo menu Compartilhar. */
+let instalar = null;
+if (!(window.claude && window.claude.use)) {
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; $('instalar').hidden = false; });
+  addEventListener('appinstalled', () => { $('instalar').hidden = true; });
+  if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) $('instalar').hidden = false;
+}
+$('instalar').onclick = async () => {
+  if (!instalar) return toast('Toque no botão Compartilhar do navegador e depois em "Adicionar à Tela de Início".', true);
+  const p = instalar; instalar = null; $('instalar').hidden = true; p.prompt();
+};
 $('criar').onclick = () => { const abrir = $('nova').hidden; $('nova').hidden = !abrir; $('criar').setAttribute('aria-expanded', abrir); if (abrir) { $('nova').scrollIntoView({ block: 'nearest' }); $('nova').querySelector(':checked').focus(); } };
 $('nova').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); if (online) enter(newCode(), false, true, { per: Number(f.get('per')), pub: f.get('pub') === '1' }); };
 $('fechada').onsubmit = e => {
@@ -531,7 +597,12 @@ $('antes').onclick = () => turn(-1); $('depois').onclick = () => turn(1);
 
 $('per').onchange = e => { net.send({ t: 'per', v: Number(e.target.value) }); e.target.blur(); };
 $('ritmo').onchange = e => { net.send({ t: 'speed', v: e.target.value }); e.target.blur(); };
-$('copiar').onclick = async () => { try { await navigator.clipboard.writeText(inviteText); toast('Convite copiado.'); } catch { toast(inviteText); } };
+$('copiar').onclick = async () => {
+  const link = /^https?:/.test(inviteText), texto = S && !S.open ? `Vem jogar bingo comigo! Sala ${S.code}.` : 'Vem jogar bingo comigo!';
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) {
+    try { return await navigator.share(link ? { title: 'Bingo 3D', text: texto, url: inviteText } : { text: inviteText }); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(link ? `${texto} ${inviteText}` : inviteText); toast('Convite copiado. É só colar na conversa.'); } catch { toast(inviteText); } };
 $('sair').onclick = () => leave();
 const setVoz = () => { $('voz').textContent = voz ? 'Voz ligada' : 'Voz desligada'; $('voz').setAttribute('aria-pressed', voz); };
 $('voz').onclick = () => { voz = !voz; store.set('voz', voz ? 1 : 0); setVoz(); if (!voz) try { speechSynthesis.cancel(); } catch {} };

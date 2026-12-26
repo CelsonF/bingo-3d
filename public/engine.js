@@ -69,6 +69,10 @@
   const tidy = (s, max) => String(s == null ? '' : s).replace(/[\p{C}<>]/gu, '').trim().slice(0, max);
   const cleanName = s => tidy(s, 14) || 'Visitante';
   const cleanFull = s => tidy(s, 24);
+  /* Reações da mesa. Só estas, por número: ninguém manda texto livre para os outros. */
+  const REACOES = ['😂', '👏', '😱', '😭', 'Tô por uma!', 'Marmelada!', 'Ô, sorte!', 'Corre, sô!'];
+  const isReacao = v => Number.isInteger(v) && v >= 0 && v < REACOES.length;
+  const REACAO_MS = 1200; // intervalo mínimo entre duas da mesma pessoa
   const isPer = n => Number.isInteger(n) && n > 0 && n <= MAX_CARDS; // tipo de jogo: cartelas por pessoa
   const isCard = n => Number.isInteger(n) && n > 0 && n <= 1000;
   /* Forma curta do estado, para caber na mensagem que cada página transmite. */
@@ -248,5 +252,5 @@
     }
   }
 
-  return { Game, TIRADO, LETTERS, LINES, SPEEDS, POINTS, MAX_PLAYERS, MAX_CARDS, cardNo, cardsOf, missing, letterOf, cleanName, cleanFull, isCard, isPer, pack, unpack, newCode };
+  return { Game, TIRADO, REACOES, REACAO_MS, isReacao, LETTERS, LINES, SPEEDS, POINTS, MAX_PLAYERS, MAX_CARDS, cardNo, cardsOf, missing, letterOf, cleanName, cleanFull, isCard, isPer, pack, unpack, newCode };
 });

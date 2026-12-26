@@ -3,7 +3,8 @@
 {
 const $ = id => document.getElementById(id);
 const AVISOS = { comeco: 'Começo da partida', quina: 'Alguém fez a quina', bingo: 'Alguém fez bingo', ganhou: 'Depois do bingo', falso: 'Alarme falso', fim: 'Acabaram as bolas' };
-const CHAVES = [...Object.keys(AVISOS), ...Array.from({ length: 75 }, (_, i) => String(i + 1))];
+const RISOS = { risada: 'Risada curta', gargalhada: 'Gargalhada, toca no bingo', deboche: 'Risada de deboche, toca no alarme falso' };
+const CHAVES = [...Object.keys(AVISOS), ...Object.keys(RISOS), ...Array.from({ length: 75 }, (_, i) => String(i + 1))];
 const U = 'zero um dois três quatro cinco seis sete oito nove dez onze doze treze catorze quinze dezesseis dezessete dezoito dezenove'.split(' ');
 const D = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta'];
 const extenso = n => n < 20 ? U[n] : D[Math.floor(n / 10)] + (n % 10 ? ' e ' + U[n % 10] : '');
@@ -23,14 +24,15 @@ window.Vozes = { get: k => feitas.get(k) };
 
 function pintar(aviso) {
   const k = CHAVES[i], n = Number(k), f = feitas.get(k), vivo = !!rec;
-  $('estudioP').textContent = aviso || `${feitas.size} de ${CHAVES.length} frases gravadas.` + (guarda ? '' : ' Este navegador não guarda as gravações: baixe antes de fechar a página.');
-  $('diga').textContent = n ? `Diga: "${{ B: 'Bê', I: 'I', N: 'Ene', G: 'Gê', O: 'Ó' }['BINGO'[Math.floor((n - 1) / 15)]]}, ${extenso(n)}!" e a frase` : `${AVISOS[k]}: diga a frase`;
+  $('estudioP').textContent = aviso || `${feitas.size} de ${CHAVES.length} gravações feitas.` + (guarda ? '' : ' Este navegador não guarda as gravações: baixe antes de fechar a página.');
+  $('diga').textContent = n ? `Diga: "${{ B: 'Bê', I: 'I', N: 'Ene', G: 'Gê', O: 'Ó' }['BINGO'[Math.floor((n - 1) / 15)]]}, ${extenso(n)}!" e a frase` : RISOS[k] ? `${RISOS[k]}: só ria, sem falar` : `${AVISOS[k]}: diga a frase`;
+  $('frase').parentElement.hidden = k in RISOS;
   $('rec').textContent = vivo ? 'Parar' : f ? 'Gravar de novo' : 'Gravar'; $('rec').classList.toggle('vivo', vivo);
   for (const id of ['ouvir', 'apagar']) $(id).disabled = vivo || !f;
   for (const id of ['volta', 'vai', 'frase']) $(id).disabled = vivo;
   $('baixar').disabled = vivo || !feitas.size;
 }
-function ir(d) { calar(); i = (i + d + CHAVES.length) % CHAVES.length; const k = CHAVES[i], f = feitas.get(k); $('frase').value = f ? f.texto : textos[k] || ''; pintar(); }
+function ir(d) { calar(); i = (i + d + CHAVES.length) % CHAVES.length; const k = CHAVES[i], f = feitas.get(k); $('frase').value = f ? f.texto : textos[k] || RISOS[k] || ''; pintar(); }
 function calar() { try { tocando && tocando.stop(); } catch {} tocando = null; }
 const erro = e => pintar(e && e.name === 'NotFoundError' ? 'Não achei microfone neste aparelho.' : 'O microfone não está liberado aqui. Libere nas permissões do navegador, ou abra o jogo no navegador do celular ou do computador.');
 

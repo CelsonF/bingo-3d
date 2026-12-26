@@ -5,7 +5,8 @@ Os áudios ficam em `public/voz/`: um MP3 por número (`1.mp3` a `75.mp3`) e os 
 
 ## Usar uma voz humana
 
-Na página inicial, toque em "Gravar a voz". O estúdio mostra as 81 frases, uma por vez, e o texto pode ser mudado.
+Na página inicial, toque em "Gravar a voz". O estúdio mostra as 81 frases e três risadas, uma por vez, e o texto pode ser mudado.
+As risadas são opcionais: a curta toca com a reação 😂, a gargalhada no bingo e a de deboche no alarme falso.
 As gravações já tocam no aparelho de quem gravou. Para valer para todo mundo, toque em "Baixar gravações" e rode aqui:
 
     python instalar.py vozes-do-bingo.zip
