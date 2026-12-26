@@ -81,6 +81,15 @@ small{font-size:14px;line-height:1.4}
 .caixa .forte{width:100%}
 #diga{font:400 24px/1.2 var(--forma);color:var(--noite)}
 textarea{display:block;width:100%;margin-top:5px;border:2px solid #b9c6cc;border-radius:12px;background:#fff;padding:8px 12px;font:inherit;color:inherit;resize:vertical}
+#parte{margin-top:5px}
+#grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:5px;max-height:148px;overflow:auto;padding:3px}
+#grade[data-p=avisos]{grid-template-columns:repeat(auto-fill,minmax(94px,1fr))}
+#grade button{min-height:42px;padding:2px;border-radius:9px;background:#e2e8ea;font-size:14px}
+#grade .feita{background:var(--agua);color:#fff}
+#grade .rever{background:var(--milho);color:var(--tinta)}
+#grade [aria-current=true]{outline:3px solid var(--tinta);outline-offset:-1px}
+#rever[aria-pressed=true]{background:var(--milho)}
+.caixa .dois button{padding:8px 6px;font-size:15px}
 #nivel{height:8px;border-radius:4px;background:#d8dfe2;overflow:hidden}
 #nivel span{display:block;height:100%;width:0;background:var(--agua)}
 #rec.vivo{background:var(--alerta);color:#fff;box-shadow:0 5px 0 #7c1510}

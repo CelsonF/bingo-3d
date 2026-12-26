@@ -11,7 +11,9 @@ licença Apache 2.0). As gravações originais não ficam no repositório. Não 
 
 ## Usar uma voz humana
 
-Na página inicial, toque em "Gravar a voz". O estúdio mostra as 81 frases e três risadas, uma por vez, e o texto pode ser mudado.
+Na página inicial, toque em "Ajustar a voz". Dá para ouvir cada frase como está no jogo, marcar o que precisa melhorar
+e gravar de novo: 81 frases e três risadas. O texto pode ser mudado. As "frases para treinar a voz" têm todos os sons do
+português do Brasil e não tocam no jogo: vão no arquivo só para gerar números novos com a mesma voz.
 As risadas são opcionais: a curta toca com a reação 😂, a gargalhada no bingo e a de deboche no alarme falso.
 As gravações já tocam no aparelho de quem gravou. Para valer para todo mundo, toque em "Baixar gravações" e rode aqui:
 

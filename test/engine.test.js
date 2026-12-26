@@ -196,3 +196,14 @@ test('voz: toda frase tem o seu áudio', () => {
   for (let n = 1; n <= 75; n++) assert.ok(falas[n], `falta a frase ${n}`);
   for (const k of ['comeco', 'quina', 'bingo', 'ganhou', 'falso', 'fim', ...Object.keys(falas)]) assert.ok(fs.statSync(dir + k + '.mp3').size > 2000, k);
 });
+
+test('a quina para o sorteio até a festa acabar', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { Game: G, FESTA, LINES, cardNo } = require('../public/engine.js'), g = new G({ code: 'Q' });
+  g.join('a', ana); g.join('b', bia); pick(g, 'a', 1); pick(g, 'b', 2); g.act('b', { t: 'ready', v: true }); g.act('a', { t: 'start' });
+  const c = cardNo(g.seed, 1), linha = LINES[0].map(i => c[i]).filter(Boolean);
+  g.drawn = linha.slice(); g.saiu = Date.now(); g.act('a', { t: 'claim' });
+  assert.equal(g.wins[0].t, 'quina'); const n = g.drawn.length;
+  t.mock.timers.tick(FESTA + 9000); assert.equal(g.drawn.length, n, 'nenhuma bola na festa nem enquanto a guardada termina');
+  t.mock.timers.tick(1500); assert.equal(g.drawn.length, n + 1); g.stop();
+});

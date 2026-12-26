@@ -380,8 +380,15 @@ async function makeScene(canvas, { onCell }) {
     if (d > 1e-6) m.quaternion.premultiply(q4.setFromAxisAngle(eixo.divideScalar(d), d / br));
   };
   function finish() { const { b } = pull; pull = null; b.f.alvo = null; b.m.position.set(...TRACK[4]); go(b, [['hero', 0.5, 0, 0.3]]); api.onChega && api.onChega(); }
+  /* Parado para a festa: o globo termina a volta e segura a bola; se ela já caiu, espera no trilho. */
+  let parado = false;
   function drawStep(dt) {
-    const d = pull, { b } = d; d.t += dt;
+    const d = pull, { b } = d;
+    if (parado) {
+      if (d.t > T_FALL + 0.2 || (d.t < T_STOP && d.t > T_STOP - 0.02)) { spin = 0; return; }
+      if (d.t < T_STOP) dt = Math.min(dt, T_STOP - 0.01 - d.t);
+    }
+    d.t += dt;
     if (d.t < T_STOP) { // curva que sai da velocidade atual e chega parada
       const u = d.t / T_STOP, h = d.to - d.a, was = cage.rotation.x;
       cage.rotation.x = d.a + h * (3 * u * u - 2 * u ** 3) + d.v * T_STOP * (u - 2 * u * u + u ** 3);
@@ -439,7 +446,7 @@ async function makeScene(canvas, { onCell }) {
     const dt = Math.min(0.12, (ms - prev) / 1000 || 0.016); prev = ms; now += dt;
     if (canvas.clientWidth !== W || canvas.clientHeight !== H) layout();
     if (pull) drawStep(dt);
-    else { spin += ((calm ? 0 : 2.1) - spin) * Math.min(1, dt * 1.5); cage.rotation.x += spin * dt; flap.rotation.x = 0; }
+    else { spin += ((calm || parado ? 0 : 2.1) - spin) * Math.min(1, dt * 1.5); cage.rotation.x += spin * dt; flap.rotation.x = 0; }
     physics(dt);
     const lk = calm ? 0 : Math.min(1, dt * 4); lean.x += (aim.x - lean.x) * lk; lean.y += (aim.y - lean.y) * lk;
     globe.rotation.y = -0.38 + lean.x * 0.25; board.rotation.y = lean.x * 0.05;
@@ -486,9 +493,10 @@ async function makeScene(canvas, { onCell }) {
   const api = {
     setCards, mark, glow, refuse, setDrawn, shelve, celebrate, layout, COLS,
     marks: k => cards[k] ? cards[k].marks : new Set(),
+    pausa(v) { parado = v; },
     setMode(m) { mode = m; layout(); },
     drawTime: calm ? 0 : 5000, // ms: o máximo de espera entre o sorteio e a bola em destaque; onChega avisa quando ela sai do trilho
-    clear() { pull = null; setCards([]); setDrawn([]); balls.forEach(b => b && toCage(b)); shown = []; },
+    clear() { pull = null; parado = false; setCards([]); setDrawn([]); balls.forEach(b => b && toCage(b)); shown = []; },
     begin(onLayout) { api.onLayout = onLayout; layout(); requestAnimationFrame(frame); },
     where: (k, i) => { // centro da casa na tela, usado nos testes
       const v = cards[k].o.localToWorld(new T.Vector3(-CW / 2 + G0 + (i % 5 + 0.5) * CELL, CH / 2 - GY - (Math.floor(i / 5) + 0.5) * CELL, 0)).project(camera);

@@ -4,7 +4,31 @@
 const $ = id => document.getElementById(id);
 const AVISOS = { comeco: 'Começo da partida', quina: 'Alguém fez a quina', bingo: 'Alguém fez bingo', ganhou: 'Depois do bingo', falso: 'Alarme falso', fim: 'Acabaram as bolas' };
 const RISOS = { risada: 'Risada curta', gargalhada: 'Gargalhada, toca no bingo', deboche: 'Risada de deboche, toca no alarme falso' };
-const CHAVES = [...Object.keys(AVISOS), ...Object.keys(RISOS), ...Array.from({ length: 75 }, (_, i) => String(i + 1))];
+/* Juntas, têm todos os sons do português do Brasil: servem para a IA aprender a voz. Não tocam no jogo. */
+const TREINO = [
+  'O Zé achou um queijo fresco na geladeira da vó, e já foi cortando!',
+  'Minha filha, põe mais água no feijão, que chegou gente!',
+  'O João jogou truco com o padre e perdeu até o chapéu!',
+  'A galinha da vizinha pulou a cerca e botou ovo no telhado!',
+  'Quem ri por último não entendeu a piada, uai!',
+  'Trouxe pão, broa, biscoito e um doce de leite bom demais, sô!',
+  'O carro enguiçou na ladeira, e o cachorro saiu empurrando!',
+  'Três pratos de trigo pra três tigres, e nenhum pra mim!',
+  'A dona Glória flagrou o Flávio dormindo na missa, de boca aberta!',
+  'Ontem choveu tanto que o sapo pediu um guarda-chuva emprestado!',
+  'As mães e os irmãos do Cláudio fizeram uma festa enorme na roça!',
+  'O herói caiu da bicicleta, fez dodói e pediu muito pão de queijo!',
+  'A criança comprou uma blusa azul e plantou couve lá na praça!',
+  'Bê, treze! I, dezoito! Ene, quarenta e quatro! Gê, cinquenta e nove! Ó, sessenta e seis!',
+  'Onze, doze, catorze, quinze, dezesseis, dezessete, dezenove, vinte e cinco, trinta e sete, setenta!',
+];
+const PARTES = { avisos: [...Object.keys(AVISOS), ...Object.keys(RISOS)], treino: TREINO.map((_, n) => `treino${n + 1}`), numeros: Array.from({ length: 75 }, (_, n) => String(n + 1)) };
+const treino = k => k.startsWith('treino') ? TREINO[k.slice(6) - 1] : '';
+const CURTO = { comeco: 'Começo', quina: 'Quina', bingo: 'Bingo', ganhou: 'Ganhou', falso: 'Falso', fim: 'Fim', risada: 'Risada', gargalhada: 'Gargalhada', deboche: 'Deboche' };
+const parteDe = k => Object.keys(PARTES).find(p => PARTES[p].includes(k));
+/* O que a pessoa ouviu e quer melhorar. */
+const rever = new Set((() => { try { return JSON.parse(localStorage.getItem('bingo.rever')) || []; } catch { return []; } })());
+const CHAVES = Object.values(PARTES).flat();
 const U = 'zero um dois três quatro cinco seis sete oito nove dez onze doze treze catorze quinze dezesseis dezessete dezoito dezenove'.split(' ');
 const D = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta'];
 const extenso = n => n < 20 ? U[n] : D[Math.floor(n / 10)] + (n % 10 ? ' e ' + U[n % 10] : '');
@@ -24,15 +48,23 @@ window.Vozes = { get: k => feitas.get(k) };
 
 function pintar(aviso) {
   const k = CHAVES[i], n = Number(k), f = feitas.get(k), vivo = !!rec;
-  $('estudioP').textContent = aviso || `${feitas.size} de ${CHAVES.length} gravações feitas.` + (guarda ? '' : ' Este navegador não guarda as gravações: baixe antes de fechar a página.');
-  $('diga').textContent = n ? `Diga: "${{ B: 'Bê', I: 'I', N: 'Ene', G: 'Gê', O: 'Ó' }['BINGO'[Math.floor((n - 1) / 15)]]}, ${extenso(n)}!" e a frase` : RISOS[k] ? `${RISOS[k]}: só ria, sem falar` : `${AVISOS[k]}: diga a frase`;
-  $('frase').parentElement.hidden = k in RISOS;
+  const p = parteDe(k), L = PARTES[p], feitasAqui = L.filter(c => feitas.has(c)).length;
+  $('parte').value = p; $('rever').hidden = $('copiaL').hidden = p === 'treino';
+  $('rever').setAttribute('aria-pressed', rever.has(k)); $('rever').textContent = rever.has(k) ? 'Marcado para melhorar' : 'Precisa melhorar';
+  $('copiaL').disabled = !rever.size; $('copiaL').textContent = rever.size ? `Copiar lista (${rever.size})` : 'Copiar lista';
+  if ($('grade').dataset.p !== p) {
+    $('grade').dataset.p = p; $('grade').replaceChildren(...L.map((c, j) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = c; b.textContent = CURTO[c] || j + 1; b.onclick = () => { if (rec) return; i = CHAVES.indexOf(c); ir(0); ouvir(); }; return b; }));
+  }
+  for (const b of $('grade').children) { const c = b.dataset.k; b.className = (feitas.has(c) ? 'feita ' : '') + (rever.has(c) ? 'rever' : ''); b.setAttribute('aria-current', c === k); b.setAttribute('aria-label', `${b.textContent}${feitas.has(c) ? ', gravada por você' : ''}${rever.has(c) ? ', precisa melhorar' : ''}`); b.disabled = vivo && c !== k; }
+  $('estudioP').textContent = aviso || (p === 'treino' ? `${feitasAqui} de ${L.length} gravadas. Fale do seu jeito, animado.` : `Toque para ouvir como está no jogo. ${feitasAqui} de ${L.length} gravadas neste aparelho.`) + (guarda ? '' : ' Este navegador não guarda as gravações: baixe antes de fechar a página.');
+  $('diga').textContent = treino(k) ? `Leia: "${treino(k)}"` : n ? `Diga: "${{ B: 'Bê', I: 'I', N: 'Ene', G: 'Gê', O: 'Ó' }['BINGO'[Math.floor((n - 1) / 15)]]}, ${extenso(n)}!" e a frase` : RISOS[k] ? `${RISOS[k]}: só ria, sem falar` : `${AVISOS[k]}: diga a frase`;
+  $('frase').parentElement.hidden = k in RISOS || !!treino(k);
   $('rec').textContent = vivo ? 'Parar' : f ? 'Gravar de novo' : 'Gravar'; $('rec').classList.toggle('vivo', vivo);
-  for (const id of ['ouvir', 'apagar']) $(id).disabled = vivo || !f;
-  for (const id of ['volta', 'vai', 'frase']) $(id).disabled = vivo;
+  $('apagar').disabled = vivo || !f; $('ouvir').disabled = vivo || (!f && !!treino(k)); $('ouvir').textContent = f ? 'Ouvir a minha' : 'Ouvir a do jogo';
+  for (const id of ['volta', 'vai', 'frase', 'parte', 'rever']) $(id).disabled = vivo;
   $('baixar').disabled = vivo || !feitas.size;
 }
-function ir(d) { calar(); i = (i + d + CHAVES.length) % CHAVES.length; const k = CHAVES[i], f = feitas.get(k); $('frase').value = f ? f.texto : textos[k] || RISOS[k] || ''; pintar(); }
+function ir(d) { calar(); i = (i + d + CHAVES.length) % CHAVES.length; const k = CHAVES[i], f = feitas.get(k); $('frase').value = f ? f.texto : textos[k] || RISOS[k] || treino(k); pintar(); }
 function calar() { try { tocando && tocando.stop(); } catch {} tocando = null; }
 const erro = e => pintar(e && e.name === 'NotFoundError' ? 'Não achei microfone neste aparelho.' : 'O microfone não está liberado aqui. Libere nas permissões do navegador, ou abra o jogo no navegador do celular ou do computador.');
 
@@ -62,7 +94,7 @@ async function gravar() {
     try {
       const blob = new Blob(partes, { type: r.mimeType }), m = await medir(blob);
       if (!m) return pintar('Não ouvi nada. Chegue mais perto do microfone e tente de novo.');
-      feitas.set(k, { blob, texto: $('frase').value.trim() || textos[k] || '', ...m });
+      feitas.set(k, { blob, texto: $('frase').value.trim() || textos[k] || treino(k), ...m });
       tx('readwrite', s => s.put(feitas.get(k), k)).catch(() => { guarda = false; }).then(() => pintar());
       pintar(); ouvir();
     } catch { pintar('Não consegui ler a gravação. Tente de novo.'); }
@@ -70,10 +102,12 @@ async function gravar() {
   r.start(); pintar('Gravando. Fale e toque em Parar.');
 }
 async function ouvir() {
-  const f = feitas.get(CHAVES[i]); if (!f) return; calar();
+  const k = CHAVES[i], f = feitas.get(k); if (!f && treino(k)) return; calar();
   ac = ac || new AudioContext(); ac.resume();
-  const s = tocando = ac.createBufferSource(), g = ac.createGain(); s.buffer = await ac.decodeAudioData(await f.blob.arrayBuffer()); if (tocando !== s) return;
-  g.gain.value = f.ganho; s.connect(g).connect(ac.destination); s.start(0, f.ini, f.fim - f.ini);
+  const s = tocando = ac.createBufferSource(), g = ac.createGain();
+  try { s.buffer = await ac.decodeAudioData(f ? await f.blob.arrayBuffer() : (await window.vozDoJogo(k)).slice(0)); } catch { return pintar('Não consegui tocar este áudio. Tente de novo.'); }
+  if (tocando !== s) return;
+  g.gain.value = f ? f.ganho : 1; s.connect(g).connect(ac.destination); if (f) s.start(0, f.ini, f.fim - f.ini); else s.start();
 }
 
 /* .zip simples, sem compressão: o áudio já vem comprimido. */
@@ -97,6 +131,7 @@ async function baixar() {
     L.push([nome, new Uint8Array(await f.blob.arrayBuffer())]); info[k] = { arquivo: nome, texto: f.texto, ini: +f.ini.toFixed(2), fim: +f.fim.toFixed(2) };
   }
   L.push(['falas.json', new TextEncoder().encode(JSON.stringify(info, null, 1))]);
+  if (rever.size) L.push(['rever.json', new TextEncoder().encode(JSON.stringify([...rever]))]);
   const data = zip(L), filename = 'vozes-do-bingo.zip';
   try {
     if (salvar) await salvar.save({ filename, data });
@@ -107,7 +142,13 @@ async function baixar() {
 
 $('gravar').onclick = async () => {
   await pronto; textos = await fetch('voz/falas.json').then(r => r.json()).catch(() => ({}));
-  i = Math.max(0, CHAVES.findIndex(k => !feitas.has(k))); ir(0); $('estudio').showModal();
+  ir(0); $('estudio').showModal();
+};
+$('parte').onchange = e => { const L = PARTES[e.target.value]; i = CHAVES.indexOf(e.target.value === 'treino' ? L.find(k => !feitas.has(k)) || L[0] : L[0]); ir(0); };
+$('rever').onclick = () => { const k = CHAVES[i]; rever.has(k) ? rever.delete(k) : rever.add(k); try { localStorage.setItem('bingo.rever', JSON.stringify([...rever])); } catch {} pintar(); };
+$('copiaL').onclick = async () => {
+  const t = 'Melhorar a voz: ' + CHAVES.filter(k => rever.has(k)).map(k => CURTO[k] || k).join(', ');
+  try { await navigator.clipboard.writeText(t); pintar('Lista copiada. É só colar na conversa.'); } catch { pintar(t); }
 };
 $('rec').onclick = gravar; $('ouvir').onclick = ouvir; $('volta').onclick = () => ir(-1); $('vai').onclick = () => ir(1); $('baixar').onclick = baixar;
 $('apagar').onclick = () => { const k = CHAVES[i]; calar(); feitas.delete(k); tx('readwrite', s => s.delete(k)).catch(() => {}); ir(0); };

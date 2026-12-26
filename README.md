@@ -47,7 +47,7 @@ O link de convite (`/?sala=ABCDE`) mostra imagem e título no WhatsApp. O endere
 - No salão aberto, quem chegou primeiro é quem inicia. Se essa pessoa sair, outra assume até ela voltar.
 - Quem criou a mesa pode tirar quem não ficou pronto: Tirar, depois Confirmar. A pessoa pode entrar de novo.
 - O nome e o apelido aparecem para quem está na mesma mesa.
-- Cartela 5x5 com centro livre. Primeiro vale a quina (linha, coluna ou diagonal, 50 pontos), depois a cartela cheia (200 pontos).
+- Cartela 5x5 com centro livre. Primeiro vale a quina (linha, coluna ou diagonal, 50 pontos; o jogo para 8 s para a festa), depois a cartela cheia (200 pontos).
 - Leva quem gritar primeiro. Gritar à toa bloqueia o botão por 6 segundos.
 - Durante a partida e no resultado, cada pessoa pode mandar reações prontas, uma a cada 1,2 s. Não há texto livre.
 - O servidor sorteia as bolas e confere os prêmios. Os pontos são só de brincadeira.

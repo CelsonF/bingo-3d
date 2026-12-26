@@ -72,6 +72,7 @@
   /* Reações da mesa. Só estas, por número: ninguém manda texto livre para os outros. */
   const REACOES = ['😂', '👏', '😱', '😭', 'Tô por uma!', 'Marmelada!', 'Ô, sorte!', 'Corre, sô!'];
   const isReacao = v => Number.isInteger(v) && v >= 0 && v < REACOES.length;
+  const FESTA = 8000; // a quina para o jogo por este tempo, em todas as telas
   const REACAO_MS = 1200; // intervalo mínimo entre duas da mesma pessoa
   const isPer = n => Number.isInteger(n) && n > 0 && n <= MAX_CARDS; // tipo de jogo: cartelas por pessoa
   const isCard = n => Number.isInteger(n) && n > 0 && n <= 1000;
@@ -206,7 +207,7 @@
     tick() {
       if (this.phase !== 'play') return;
       if (!this.bag.length) return this.end();
-      this.drawn.push(this.bag.pop());
+      this.drawn.push(this.bag.pop()); this.saiu = Date.now();
       this.later(() => this.tick(), this.bag.length ? SPEEDS[this.speed] : 20000);
       this.changed();
     }
@@ -229,7 +230,7 @@
       if (t === 'bingo') return this.end();
       this.stop();
       this.prize = 'bingo';
-      this.later(() => this.tick(), 12000);
+      this.later(() => this.tick(), FESTA + (Date.now() - this.saiu < 5000 ? 10000 : 4500)); // se uma bola estava saindo, dá tempo de ela terminar e ser cantada
       this.changed();
     }
     /* O que a lista de salas mostra a quem ainda não entrou. */
@@ -252,5 +253,5 @@
     }
   }
 
-  return { Game, TIRADO, REACOES, REACAO_MS, isReacao, LETTERS, LINES, SPEEDS, POINTS, MAX_PLAYERS, MAX_CARDS, cardNo, cardsOf, missing, letterOf, cleanName, cleanFull, isCard, isPer, pack, unpack, newCode };
+  return { Game, TIRADO, REACOES, REACAO_MS, FESTA, isReacao, LETTERS, LINES, SPEEDS, POINTS, MAX_PLAYERS, MAX_CARDS, cardNo, cardsOf, missing, letterOf, cleanName, cleanFull, isCard, isPer, pack, unpack, newCode };
 });

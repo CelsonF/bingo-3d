@@ -1,7 +1,7 @@
 /* Telas, sons e conexão. As regras estão em engine.js e o 3D em scene.js. */
 {
 const $ = id => document.getElementById(id);
-const { Game, TIRADO, REACOES, REACAO_MS, isReacao, SPEEDS, LINES, POINTS, MAX_CARDS, cardNo, cardsOf, letterOf, cleanName, cleanFull, isCard, isPer, pack, unpack, newCode } = Bingo;
+const { Game, TIRADO, REACOES, REACAO_MS, FESTA, isReacao, SPEEDS, LINES, POINTS, MAX_CARDS, cardNo, cardsOf, letterOf, cleanName, cleanFull, isCard, isPer, pack, unpack, newCode } = Bingo;
 const store = { get(k) { try { return localStorage.getItem('bingo.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('bingo.' + k, v); } catch {} } };
 let scene, net = null, online = null, S = null, view = 'menu', auto = store.get('auto') === '1', voz = store.get('voz') !== '0', lockUntil = 0, inviteText = '', lanUrls = [];
 let done = 0, page = -1; // resultado já visto, página da banca
@@ -42,6 +42,7 @@ function clipe(k) {
   if (!clipes.has(k)) clipes.set(k, fetch(`voz/${k}.mp3?v=${VERSAO}`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).catch(e => { clipes.delete(k); throw e; }));
   return clipes.get(k);
 }
+window.vozDoJogo = clipe; // para a tela de ajustar a voz
 let baixou = false;
 async function baixarVoz() { // aos poucos, para não atrasar a entrada no salão
   if (baixou || !voz) return; baixou = true; await lerFalas;
@@ -287,11 +288,26 @@ addEventListener('pointerdown', e => { if (!e.target.closest('#zoeiras,#reagir')
 const vistas = () => espera ? S.drawn.slice(0, -1) : S.drawn;
 /* A bola sai do globo antes de ser cantada: a tela só mostra o número quando ela chega. */
 function sortear() {
-  revelar(); scene.setDrawn(S.drawn);
+  soltar(); revelar(); scene.setDrawn(S.drawn);
   espera = setTimeout(revelar, scene.drawTime);
 }
+/* A quina para tudo: globo, bola e número. Uma bola que estava saindo fica guardada e só é cantada depois da festa. */
+let festa = null;
+function parar(w) {
+  const antes = new Set(S.drawn.slice(0, -1)), c = cardNo(S.seed, w.no), semEla = LINES.some(l => l.every(i => !c[i] || antes.has(c[i])));
+  if (espera && !semEla) revelar(); // foi justamente esta bola que fechou a quina
+  clearTimeout(espera); if (espera) espera = -1;
+  scene.pausa(true); clearTimeout(festa); festa = setTimeout(soltar, FESTA);
+  $('apelido').textContent = 'Pausa pra festa! Agora vale a cartela cheia.'; placePeople();
+}
+function soltar() {
+  if (!festa) return;
+  clearTimeout(festa); festa = null; scene.pausa(false);
+  if (espera) espera = setTimeout(revelar, scene.drawTime);
+  else if (S && view === 'play') $('apelido').textContent = 'Segue o jogo, valendo a cartela cheia!';
+}
 function revelar() {
-  if (!espera) return;
+  if (!espera || festa) return;
   clearTimeout(espera); espera = null;
   if (!S || view !== 'play') return;
   announce(); if (auto) markAll(); paintPlay();
@@ -311,7 +327,7 @@ function onState(raw) {
     clearTimeout(endTimer);
     show('play');
     if (fresh || !myCards.length) {
-      clearTimeout(espera); espera = null;
+      soltar(); clearTimeout(espera); espera = null;
       myCards = cardsOf(S.seed, me); lockUntil = 0;
       scene.setDrawn([]); scene.setCards(myCards);
       $('bola').textContent = ''; $('ultimas').replaceChildren(); $('apelido').textContent = S.drawn.length ? '' : 'Lá vem a primeira bola…';
@@ -322,7 +338,7 @@ function onState(raw) {
   }
   if (playing && !fresh && S.drawn.length > old.drawn.length) { sortear(); }
   if (auto && playing && !espera) markAll();
-  if (!fresh && me.in && S.wins.length > old.wins.length) { revelar(); won(S.wins[S.wins.length - 1]); }
+  if (!fresh && me.in && S.wins.length > old.wins.length) { const w = S.wins[S.wins.length - 1]; if (S.phase === 'play') parar(w); else { soltar(); revelar(); } won(w); }
   if (S.note && (!old || !old.note || old.note.k !== S.note.k) && !fresh) {
     if (S.note.id === net.me) { lockUntil = Date.now() + 6000; setTimeout(paintPlay, 6050); toast(`Alarme falso! Ainda falta${me.m > 1 ? 'm' : ''} ${me.m}.`); tone([200, 140], 0.2, 'sawtooth', 0.07); vibra([200]); say(['falso', ...risada('deboche')], 'Alarme falso!'); }
     else toast(`${S.note.n} gritou à toa.`);
@@ -355,7 +371,7 @@ function winningCells(card, has, t) {
 function won(w) {
   const mine = w.id === net.me, word = w.t === 'quina' ? 'Quina' : 'Bingo';
   const f = $('faixa'), b = document.createElement('b'), n = document.createElement('span'); b.textContent = word + '!'; n.textContent = mine ? 'É sua!' : w.n;
-  f.replaceChildren(b, n); f.classList.toggle('eu', mine); f.classList.add('vai'); setTimeout(() => f.classList.remove('vai'), 3300);
+  f.replaceChildren(b, n); f.classList.toggle('eu', mine); f.classList.add('vai'); setTimeout(() => f.classList.remove('vai'), w.t === 'quina' ? 4500 : 3300);
   vibra(mine ? [90, 60, 90, 60, 260] : [90]); fecharZoeiras();
   say([w.t, ...(mine ? ['ganhou'] : []), ...(w.t === 'bingo' ? risada('gargalhada') : [])], mine ? `${word}! Você ganhou!` : `${word}! ${w.n} levou.`);
   tone(mine ? [523, 659, 784, 1047, 1319] : [440, 554, 659], 0.14, 'triangle', 0.15);
@@ -539,7 +555,7 @@ let toastT;
 function toast(text, fica) { const a = $('aviso'); a.textContent = text; a.classList.add('vai'); clearTimeout(toastT); toastT = fica ? null : setTimeout(() => a.classList.remove('vai'), 3200); }
 addEventListener('pointerdown', () => { if (toastT === null) $('aviso').classList.remove('vai'); });
 function leave(text) {
-  calar(); clearTimeout(espera); espera = null; const n = net; net = null; S = null; myCards = []; done = 0; page = -1; shelf = ''; leque = ''; gente = ''; tirando = null; clearTimeout(endTimer);
+  calar(); clearTimeout(festa); festa = null; scene.pausa(false); clearTimeout(espera); espera = null; const n = net; net = null; S = null; myCards = []; done = 0; page = -1; shelf = ''; leque = ''; gente = ''; tirando = null; clearTimeout(endTimer);
   if (n) try { n.close(); } catch {}
   $('baloes').replaceChildren(); if (text === SEM_SALA) { $('convidado').hidden = true; $('salao').className = 'forte'; }
   show('menu'); if (text) toast(text, true);

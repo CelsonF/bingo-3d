@@ -14,7 +14,7 @@ with zipfile.ZipFile(sys.argv[1]) as z, tempfile.TemporaryDirectory() as tmp:
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', orig, '-ss', str(float(f['ini'])), '-to', str(float(f['fim'])), '-af',
                         'highpass=f=70,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=150,loudnorm=I=-16:TP=-1.5',
                         '-ar', '44100', '-ac', '1', '-b:a', '64k', VOZ + k + '.mp3'], check=True)
-        falas[k] = str(f['texto']).strip()[:90] or falas.get(k, k); trocadas.append(k)
+        falas[k] = str(f['texto']).strip()[:140] or falas.get(k, k); trocadas.append(k)
 if trocadas:
     json.dump(falas, open(VOZ + 'falas.json', 'w', encoding='utf-8'), ensure_ascii=False)
     app = open(APP, encoding='utf-8').read()
