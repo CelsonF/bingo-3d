@@ -6,7 +6,8 @@ Os áudios ficam em `public/voz/`: um MP3 por número (`1.mp3` a `75.mp3`) e os 
 ## De onde vem a voz de agora
 
 Os avisos, as risadas e os números 7, 22, 33 e 71 são gravações de uma pessoa, usadas com a autorização dela só neste
-jogo. Os outros números são gerados por computador.
+jogo. Os outros números foram gerados por computador a partir dessas gravações, com o VoxCPM2 (OpenBMB,
+licença Apache 2.0). As gravações originais não ficam no repositório. Não reaproveite esta voz em outra coisa.
 
 ## Usar uma voz humana
 
@@ -20,9 +21,9 @@ Ele troca os MP3 em `public/voz/`, acerta os textos e aumenta `VERSAO` em `publi
 o áudio novo. Frase que não foi gravada continua com a voz sintética. Precisa do ffmpeg. O microfone só funciona em
 endereço `https` ou em `localhost`. Use só vozes de quem concordou em gravar.
 
-## Gerar de novo
+## Gerar uma frase com o locutor sintético antigo
 
-A voz é sintética: Supertonic 3 (© 2026 Supertone Inc., pesos em licença OpenRAIL-M, código MIT), voz de número 6.
+Serve para trocar uma frase sem ninguém gravar, mas a voz será outra: Supertonic 3 (© 2026 Supertone Inc., pesos em licença OpenRAIL-M, código MIT), voz de número 6.
 O jeito mineiro vem do texto; o modelo não tem um sotaque mineiro próprio.
 Edite `falas.json` e rode `python gerar.py 0 1 33 71` (só as chaves indicadas). Precisa de `sherpa-onnx`, `soundfile`,
 `numpy`, do ffmpeg e, nesta pasta, dos modelos `sherpa-onnx-supertonic-3-tts-int8-2026-05-11` e
