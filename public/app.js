@@ -34,7 +34,7 @@ function clique(tipo) {
 }
 
 /* O locutor: gravações em voz/, uma por número, mais as falas de começo e fim. falas.json traz o texto de cada uma. */
-const VERSAO = '2', clipes = new Map();
+const VERSAO = '3', clipes = new Map();
 let falas = {}, tocando = null, falando = false, vez = 0;
 const lerFalas = fetch('voz/falas.json').then(r => r.json()).then(j => { falas = j; }).catch(() => {});
 const zoeira = n => { const meu = window.Vozes && Vozes.get(String(n)); return meu ? meu.texto : falas[n] ? String(falas[n]) : ''; };

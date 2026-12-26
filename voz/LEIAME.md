@@ -1,7 +1,12 @@
 # A voz do locutor
 
 Os áudios ficam em `public/voz/`: um MP3 por número (`1.mp3` a `75.mp3`) e os avisos `comeco`, `quina`, `bingo`,
-`ganhou`, `falso` e `fim`. `public/voz/falas.json` guarda o texto que aparece na tela.
+`ganhou`, `falso` e `fim`, mais as risadas `risada`, `gargalhada` e `deboche`. `public/voz/falas.json` guarda o texto que aparece na tela.
+
+## De onde vem a voz de agora
+
+Os avisos, as risadas e os números 7, 22, 33 e 71 são gravações de uma pessoa, usadas com a autorização dela só neste
+jogo. Os outros números são gerados por computador.
 
 ## Usar uma voz humana
 

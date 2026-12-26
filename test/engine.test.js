@@ -190,3 +190,9 @@ test('reações: só as da lista', () => {
   assert.ok(isReacao(0) && isReacao(REACOES.length - 1));
   for (const v of [-1, REACOES.length, 1.5, '0', null, undefined, '<b>', {}]) assert.ok(!isReacao(v), String(v));
 });
+
+test('voz: toda frase tem o seu áudio', () => {
+  const fs = require('node:fs'), dir = require('node:path').join(__dirname, '../public/voz/'), falas = JSON.parse(fs.readFileSync(dir + 'falas.json', 'utf8'));
+  for (let n = 1; n <= 75; n++) assert.ok(falas[n], `falta a frase ${n}`);
+  for (const k of ['comeco', 'quina', 'bingo', 'ganhou', 'falso', 'fim', ...Object.keys(falas)]) assert.ok(fs.statSync(dir + k + '.mp3').size > 2000, k);
+});
